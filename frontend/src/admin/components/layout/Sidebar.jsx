@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import Icon from '../ui/Icon';
 import { navItems } from '../../config/navigation';
 import { getOrderCounts } from '../../services/api/orders';
+import { getUnreadContactCount } from '../../services/api/contacts';
 
 const row = 'tw-flex tw-items-center tw-gap-3 tw-px-4 md:tw-px-5 tw-whitespace-nowrap md:tw-whitespace-normal tw-cursor-pointer tw-border-0 tw-w-auto md:tw-w-full tw-text-left tw-text-[15px]';
 const idle = 'tw-bg-transparent tw-text-[#e3e9f5] hover:tw-bg-side-hover hover:tw-text-white';
@@ -41,10 +42,11 @@ export default function Sidebar() {
 
   useEffect(() => {
     let active = true;
-    getOrderCounts().then((result) => {
-      if (active) setCounts(result);
-    }).catch(() => {
-      if (active) setCounts({});
+    Promise.all([
+      getOrderCounts().catch(() => ({})),
+      getUnreadContactCount().catch(() => ({})),
+    ]).then(([orderCounts, contactCounts]) => {
+      if (active) setCounts({ ...orderCounts, ...contactCounts });
     });
     return () => { active = false; };
   }, []);

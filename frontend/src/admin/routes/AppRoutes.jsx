@@ -33,6 +33,11 @@ const BlogPage = lazy(() =>
 const TransactionsPage = lazy(() => import('../features/payments/TransactionsPage'));
 const TransactionDetailPage = lazy(() => import('../features/payments/TransactionDetailPage'));
 const PaymentMethodsPage = lazy(() => import('../features/payments/PaymentMethodsPage'));
+const AdsPage = lazy(() => import('../features/ads/AdsPage'));
+const AdFormPage = lazy(() => import('../features/ads/AdFormPage'));
+const ContactsPage = lazy(() => import('../features/contacts/ContactsPage'));
+const ContactDetailPage = lazy(() => import('../features/contacts/ContactDetailPage'));
+const ContactSettingsPage = lazy(() => import('../features/contacts/ContactSettingsPage'));
 
 export default function AppRoutes() {
   return (
@@ -74,6 +79,12 @@ export default function AppRoutes() {
           <Route path="payments/transactions" element={<TransactionsPage />} />
           <Route path="payments/transactions/:id" element={<TransactionDetailPage />} />
           <Route path="payments/methods" element={<PaymentMethodsPage />} />
+          <Route path="ads" element={<AdsPage />} />
+          <Route path="ads/create" element={<AdFormPage />} />
+          <Route path="ads/:id/edit" element={<AdFormPage />} />
+          <Route path="contacts" element={<ContactsPage />} />
+          <Route path="contacts/settings" element={<ContactSettingsPage />} />
+          <Route path="contacts/:id" element={<ContactDetailPage />} />
           <Route path="*" element={<ComingSoonPage />} />
         </Route>
       </Routes>
