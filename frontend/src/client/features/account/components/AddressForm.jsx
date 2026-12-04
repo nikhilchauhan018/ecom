@@ -5,6 +5,7 @@ import { Notice } from '../../../components/ui/Notice';
 import { useT } from '../../../hooks/useT';
 import { useUnsavedChangesWarning } from '../../../hooks/useUnsavedChangesWarning';
 import { COUNTRIES } from '../../../config/countries';
+import { useLocationConfig } from '../../../hooks/useLocationServiceability';
 import { getErrorMessage, translateFieldErrors } from '../../../utils/errors';
 import { ADDRESS_LABELS, LIMITS, validateAddress } from '../../../utils/validators';
 
@@ -28,7 +29,20 @@ export const EMPTY_ADDRESS = {
  */
 export function AddressForm({ initial = EMPTY_ADDRESS, lockDefault = false, onSubmit, onCancel }) {
   const { t } = useT();
-  const [values, setValues] = useState({ ...EMPTY_ADDRESS, ...initial });
+  const locationConfig = useLocationConfig();
+  const dynamicCountries = locationConfig.countries?.length
+    ? locationConfig.countries
+    : COUNTRIES;
+  const defaultCountryCode =
+    initial?.country ||
+    dynamicCountries.find((c) => c.status === 'active')?.code ||
+    dynamicCountries[0]?.code ||
+    'IN';
+  const [values, setValues] = useState({
+    ...EMPTY_ADDRESS,
+    country: defaultCountryCode,
+    ...initial,
+  });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -90,16 +104,36 @@ export function AddressForm({ initial = EMPTY_ADDRESS, lockDefault = false, onSu
       <Field label={f('line2')} name="line2" autoComplete="address-line2" maxLength={LIMITS.addressLine} value={values.line2} onChange={setField('line2')} error={errors.line2} />
 
       <div className="tw-grid tw-gap-4 sm:tw-grid-cols-2">
-        <Field label={f('city')} name="city" autoComplete="address-level2" maxLength={LIMITS.city} value={values.city} onChange={setField('city')} error={errors.city} required />
-        <Field label={f('state')} name="state" autoComplete="address-level1" maxLength={LIMITS.state} value={values.state} onChange={setField('state')} error={errors.state} required />
+        <Field label={f('city')} name="city" list="sf-address-city-options" autoComplete="address-level2" maxLength={LIMITS.city} value={values.city} onChange={setField('city')} error={errors.city} required />
+        <Field label={f('state')} name="state" list="sf-address-state-options" autoComplete="address-level1" maxLength={LIMITS.state} value={values.state} onChange={setField('state')} error={errors.state} required />
       </div>
+      <datalist id="sf-address-city-options">
+        {(locationConfig.cities || [])
+          .filter((city) => {
+            const c = dynamicCountries.find((item) => item.code === values.country);
+            return c ? city.countryId === c.id : true;
+          })
+          .map((city) => (
+            <option key={city.id} value={city.name} />
+          ))}
+      </datalist>
+      <datalist id="sf-address-state-options">
+        {(locationConfig.states || [])
+          .filter((st) => {
+            const c = dynamicCountries.find((item) => item.code === values.country);
+            return c ? st.countryId === c.id : true;
+          })
+          .map((st) => (
+            <option key={st.id} value={st.name} />
+          ))}
+      </datalist>
 
       <div className="tw-grid tw-gap-4 sm:tw-grid-cols-2">
         <Field label={f('postalCode')} name="postalCode" autoComplete="postal-code" maxLength={LIMITS.postalCode} value={values.postalCode} onChange={setField('postalCode')} error={errors.postalCode} required />
         <Field as="select" label={f('country')} name="country" autoComplete="country" value={values.country} onChange={setField('country')} error={errors.country} required>
-          {COUNTRIES.map((country) => (
+          {dynamicCountries.map((country) => (
             <option key={country.code} value={country.code}>
-              {country.name}
+              {country.name}{country.status === 'coming_soon' ? ' (Coming Soon)' : ''}
             </option>
           ))}
         </Field>

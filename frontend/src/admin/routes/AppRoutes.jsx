@@ -38,6 +38,17 @@ const AdFormPage = lazy(() => import('../features/ads/AdFormPage'));
 const ContactsPage = lazy(() => import('../features/contacts/ContactsPage'));
 const ContactDetailPage = lazy(() => import('../features/contacts/ContactDetailPage'));
 const ContactSettingsPage = lazy(() => import('../features/contacts/ContactSettingsPage'));
+const SlidersPage = lazy(() => import('../features/sliders/SlidersPage'));
+const SliderEditorPage = lazy(() => import('../features/sliders/SliderEditorPage'));
+const FaqsPage = lazy(() => import('../features/faqs/FaqsPage'));
+const FaqFormPage = lazy(() => import('../features/faqs/FaqFormPage'));
+const FaqCategoriesPage = lazy(() => import('../features/faqs/FaqCategoriesPage'));
+const NewslettersPage = lazy(() => import('../features/newsletters/NewslettersPage'));
+const CampaignFormPage = lazy(() => import('../features/newsletters/CampaignFormPage'));
+const CountriesPage = lazy(() => import('../features/locations/CountriesPage'));
+const StatesPage = lazy(() => import('../features/locations/StatesPage'));
+const CitiesPage = lazy(() => import('../features/locations/CitiesPage'));
+const LocationRulesPage = lazy(() => import('../features/locations/LocationRulesPage'));
 
 export default function AppRoutes() {
   return (
@@ -85,6 +96,21 @@ export default function AppRoutes() {
           <Route path="contacts" element={<ContactsPage />} />
           <Route path="contacts/settings" element={<ContactSettingsPage />} />
           <Route path="contacts/:id" element={<ContactDetailPage />} />
+          <Route path="sliders" element={<SlidersPage />} />
+          <Route path="sliders/create" element={<SliderEditorPage />} />
+          <Route path="sliders/:id/edit" element={<SliderEditorPage />} />
+          <Route path="faqs" element={<FaqsPage />} />
+          <Route path="faqs/create" element={<FaqFormPage />} />
+          <Route path="faqs/:id/edit" element={<FaqFormPage />} />
+          <Route path="faqs/categories" element={<FaqCategoriesPage />} />
+          <Route path="newsletters" element={<NewslettersPage />} />
+          <Route path="newsletters/campaigns/create" element={<CampaignFormPage />} />
+          <Route path="newsletters/campaigns/:id/edit" element={<CampaignFormPage />} />
+          <Route path="locations" element={<Navigate to="/ecommerce/locations/countries" replace />} />
+          <Route path="locations/countries" element={<CountriesPage />} />
+          <Route path="locations/states" element={<StatesPage />} />
+          <Route path="locations/cities" element={<CitiesPage />} />
+          <Route path="locations/rules" element={<LocationRulesPage />} />
           <Route path="*" element={<ComingSoonPage />} />
         </Route>
       </Routes>
