@@ -36,8 +36,20 @@ export const navItems = [
       { label: 'Payment Methods', to: '/ecommerce/payments/methods' },
     ],
   },
-  { label: 'Ads', icon: 'megaphone', to: '/ads', chevron: true },
-  { label: 'Contact', icon: 'mail', to: '/contact', badge: 56, chevron: true },
+  {
+    label: 'Ads', icon: 'megaphone',
+    children: [
+      { label: 'All Ads', to: '/ecommerce/ads' },
+      { label: 'Create Ad', to: '/ecommerce/ads/create' },
+    ],
+  },
+  {
+    label: 'Contact', icon: 'mail',
+    children: [
+      { label: 'Messages', to: '/ecommerce/contacts', badge: { source: 'unreadContactsCount' } },
+      { label: 'Contact Settings', to: '/ecommerce/contacts/settings' },
+    ],
+  },
   { label: 'Sliders', icon: 'image', to: '/sliders' },
   { label: 'FAQs', icon: 'help', to: '/faqs', chevron: true },
   { label: 'Newsletters', icon: 'mail', to: '/newsletters' },
