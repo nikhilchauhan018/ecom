@@ -9,6 +9,8 @@ import { Icon } from '../../components/ui/Icon';
 import { ProductCard } from '../../components/ui/ProductCard';
 import { formatMoney } from '../../utils/formatMoney';
 import { useT } from '../../hooks/useT';
+import { useCustomerDeliveryLocation } from '../../hooks/useLocationServiceability';
+import { DeliveryAvailabilityBox } from '../locations/DeliveryAvailabilityBox';
 import '../../styles/product.css';
 
 /** Mobile-first product detail route with related products. */
@@ -23,6 +25,7 @@ export function ProductPage() {
   const [selectedColor, setSelectedColor] = useState('olive');
   const [message, setMessage] = useState('');
   const { inWishlist, toggleWishlist } = useWishlist(product?.id);
+  const { verdict: locationVerdict } = useCustomerDeliveryLocation();
 
   useEffect(() => {
     let active = true;
@@ -47,7 +50,14 @@ export function ProductPage() {
   const discount = product.compareAtPrice ? Math.round((1 - product.price / product.compareAtPrice) * 100) : 0;
   const price = formatMoney(product.price, settings);
   const compareAt = product.compareAtPrice ? formatMoney(product.compareAtPrice, settings) : '';
+  const locationBlocked = Boolean(
+    locationVerdict && !locationVerdict.serviceable && locationVerdict.enforced,
+  );
   const addToCart = () => {
+    if (locationBlocked) {
+      setMessage(locationVerdict.comingSoonTitle || "We're coming soon to your location.");
+      return;
+    }
     if (!selectedSize) {
       setMessage(t('product.selectSize'));
       return;
@@ -84,9 +94,24 @@ export function ProductPage() {
             {product.lowStock && <p className="sf-stock-note">{t('product.lowStock', { count: 3, size: selectedSize || product.availableSizes[0] })}</p>}
           </div>
           <div className="sf-product-option"><strong>{t('product.colour')}: {product.colors.find((color) => color.value === selectedColor)?.label || product.colors[0].label}</strong><div className="sf-color-list">{product.colors.map((color) => <button type="button" key={color.value} className={selectedColor === color.value ? 'is-selected' : ''} style={{ '--swatch': color.hex }} aria-label={color.label} aria-pressed={selectedColor === color.value} onClick={() => setSelectedColor(color.value)}><span aria-hidden="true" /></button>)}</div></div>
-          <p className="sf-delivery-note">{t('product.cod')} · {t('product.delivery', { days: product.deliveryDays })}</p>
+          <p className="sf-delivery-note">
+            {locationVerdict?.serviceable
+              ? `${locationVerdict.codAvailable ? t('product.cod') : 'Prepaid only'} · ${locationVerdict.deliveryDays}`
+              : `${t('product.cod')} · ${t('product.delivery', { days: product.deliveryDays })}`}
+          </p>
+          <DeliveryAvailabilityBox productName={product.name} />
           <div className="sf-product-accordions"><details open><summary>{t('product.description')}</summary><p>{product.description || t('product.defaultDescription')}</p></details><details><summary>{t('product.deliveryReturns')}</summary><p>{t('product.delivery', { days: product.deliveryDays })}</p></details></div>
-          <footer className="sf-product-footer"><button type="button" className="sf-whatsapp-button">WA</button><button type="button" className="sf-add-button" onClick={addToCart}>{t('product.addToCart')} · {price}</button></footer>
+          <footer className="sf-product-footer">
+            <button type="button" className="sf-whatsapp-button">WA</button>
+            <button
+              type="button"
+              className="sf-add-button"
+              disabled={locationBlocked}
+              onClick={addToCart}
+            >
+              {locationBlocked ? 'Coming Soon to Your Area' : `${t('product.addToCart')} · ${price}`}
+            </button>
+          </footer>
         </section>
       </main>
       {relatedProducts.length > 0 && <section className="sf-recommendations" aria-labelledby="product-recommendations"><h2 id="product-recommendations">{t('product.recommendations')}</h2><div className="sf-recommendation-grid">{relatedProducts.map((item) => <ProductCard key={item.id} product={item} />)}</div></section>}

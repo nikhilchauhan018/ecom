@@ -11,10 +11,10 @@ import {
   validateAdForm,
 } from './adUtils.js';
 
-test('placement metadata resolves Home hero and fallback cleanly', () => {
-  assert.equal(getPlacementMeta('home_hero').shortLabel, 'Hero Banner');
+test('placement metadata resolves Home ad slots and fallback cleanly', () => {
   assert.equal(getPlacementMeta('home_after_categories').shortLabel, 'Below Categories');
-  assert.equal(getPlacementMeta('unknown_slot').code, 'home_hero');
+  assert.equal(getPlacementMeta('home_season_promo').shortLabel, 'Season Spotlight');
+  assert.equal(getPlacementMeta('unknown_slot').code, 'home_after_categories');
 });
 
 test('status labels and pill tones map cleanly', () => {
@@ -43,19 +43,19 @@ test('CTR calculation and ad summary handle zero impressions safely', () => {
 });
 
 test('normalizeAdKey and validateAdForm enforce clean inputs', () => {
-  assert.equal(normalizeAdKey('Home Hero Festive 2026!'), 'HOME-HERO-FESTIVE-2026');
-  assert.equal(validateAdForm({ name: '', title: 'Sale', placement: 'home_hero' }), 'Ad name is required.');
-  assert.equal(validateAdForm({ name: 'Test', title: '', placement: 'home_hero' }), 'Headline title is required.');
+  assert.equal(normalizeAdKey('Home Strip Festive 2026!'), 'HOME-STRIP-FESTIVE-2026');
+  assert.equal(validateAdForm({ name: '', title: 'Sale', placement: 'home_after_categories' }), 'Ad name is required.');
+  assert.equal(validateAdForm({ name: 'Test', title: '', placement: 'home_after_categories' }), 'Headline title is required.');
   assert.equal(
-    validateAdForm({ name: 'Test', title: 'Sale', placement: 'home_hero', startsAt: '2026-10-10', endsAt: '2026-10-01' }),
+    validateAdForm({ name: 'Test', title: 'Sale', placement: 'home_after_categories', startsAt: '2026-10-10', endsAt: '2026-10-01' }),
     'End date cannot be earlier than start date.',
   );
   assert.equal(
-    validateAdForm({ name: 'Test', title: 'Sale', placement: 'home_hero', ctaUrl: 'javascript:alert(1)' }),
+    validateAdForm({ name: 'Test', title: 'Sale', placement: 'home_after_categories', ctaUrl: 'javascript:alert(1)' }),
     'Target URL must start with / (storefront path) or https://.',
   );
   assert.equal(
-    validateAdForm({ name: 'Test', title: 'Sale', placement: 'home_hero', ctaUrl: '/shop?category=sale' }),
+    validateAdForm({ name: 'Test', title: 'Sale', placement: 'home_after_categories', ctaUrl: '/shop?category=sale' }),
     '',
   );
 });

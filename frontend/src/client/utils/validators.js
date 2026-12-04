@@ -135,7 +135,8 @@ export function validateProfile(input = {}) {
 
 /** @returns {{ values: object, errors: Record<string,string>, valid: boolean }} */
 export function validateAddress(input = {}) {
-  const country = COUNTRY_CODES.includes(input.country) ? input.country : '';
+  const rawCountry = String(input.country || '').trim().toUpperCase();
+  const country = COUNTRY_CODES.includes(rawCountry) || /^[A-Z]{2}$/.test(rawCountry) ? rawCountry : '';
   const label = ADDRESS_LABELS.includes(input.label) ? input.label : '';
 
   const result = collect({

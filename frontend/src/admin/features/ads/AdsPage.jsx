@@ -253,8 +253,8 @@ export default function AdsPage() {
         </Card>
       </section>
 
-      <Card title="Home & Storefront placements">
-        <div className="tw-grid tw-grid-cols-1 tw-gap-3 sm:tw-grid-cols-2 lg:tw-grid-cols-5">
+      <Card title="Home & Storefront ad placements">
+        <div className="tw-grid tw-grid-cols-1 tw-gap-3 sm:tw-grid-cols-2 lg:tw-grid-cols-4">
           {AD_PLACEMENTS.map((slot) => {
             const active = query.placement === slot.code;
             const liveCount = placementCounts[slot.code] ?? 0;

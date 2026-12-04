@@ -22,6 +22,9 @@ import {
   resolveSelectedId,
 } from './checkoutUtils.js';
 import { addLocalAddress, readLocalAddresses, updateLocalAddress } from './localAddresses.js';
+import { useLocationConfig } from '../../hooks/useLocationServiceability';
+import { checkLocationServiceability } from '../../../admin/features/locations/locationUtils';
+import { ComingSoonNoticeCard } from '../locations/DeliveryAvailabilityBox';
 import '../../styles/checkout.css';
 
 /**
@@ -81,10 +84,40 @@ export function CheckoutPage() {
 
   const [selectedId, setSelectedId] = useState(null);
   const activeId = resolveSelectedId(addresses, selectedId);
+  const selectedAddress = useMemo(
+    () => addresses.find((address) => address.id === activeId) || null,
+    [addresses, activeId],
+  );
+  const locationConfig = useLocationConfig();
+  const deliveryVerdict = useMemo(
+    () =>
+      selectedAddress
+        ? checkLocationServiceability(locationConfig, {
+            country: selectedAddress.country,
+            state: selectedAddress.state,
+            city: selectedAddress.city,
+            postalCode: selectedAddress.postalCode,
+          })
+        : null,
+    [locationConfig, selectedAddress],
+  );
+  const checkoutBlocked = Boolean(
+    deliveryVerdict &&
+      !deliveryVerdict.serviceable &&
+      locationConfig.settings?.enforceServiceability !== false &&
+      locationConfig.settings?.blockCheckoutOutsideArea !== false,
+  );
+  const codDisallowed = Boolean(
+    deliveryVerdict?.serviceable &&
+      !deliveryVerdict.codAvailable &&
+      locationConfig.settings?.enforceCityCodRule !== false,
+  );
+
   const [dialogOpen, setDialogOpen] = useState(false);
   const [addressDraft, setAddressDraft] = useState(null);
   const [payment, setPayment] = useState('cash');
   const [notice, setNotice] = useState(null);
+  const effectivePayment = codDisallowed && payment === 'cash' ? 'online' : payment;
 
   const chooseAddress = (id) => { setSelectedId(id); setNotice(null); };
   const choosePayment = (method) => { setPayment(method); setNotice(null); };
@@ -133,9 +166,16 @@ export function CheckoutPage() {
       setNotice({ tone: 'error', text: t('checkout.addressRequired') });
       return;
     }
+    if (checkoutBlocked) {
+      setNotice({
+        tone: 'warning',
+        text: deliveryVerdict?.comingSoonTitle || "We're coming soon to this location.",
+      });
+      return;
+    }
     setNotice({
       tone: 'warning',
-      text: payment === 'online' ? t('checkout.onlineUnavailable') : t('checkout.demoNotice'),
+      text: effectivePayment === 'online' ? t('checkout.onlineUnavailable') : t('checkout.demoNotice'),
     });
   };
 
@@ -256,10 +296,36 @@ export function CheckoutPage() {
                 variant="ghost"
                 size="sm"
                 className="sf-checkout-edit-address"
-                onClick={() => openAddressDialog(addresses.find((address) => address.id === activeId))}
+                onClick={() => openAddressDialog(selectedAddress)}
               >
                 {t('checkout.editSelectedAddress')}
               </Button>
+            )}
+            {deliveryVerdict && deliveryVerdict.serviceable && (
+              <div
+                role="status"
+                className="tw-mt-3 tw-rounded-xl tw-bg-[#eef9f1] tw-px-4 tw-py-3 tw-text-xs tw-text-[#176335]"
+              >
+                <strong>
+                  Delivery available to {deliveryVerdict.city?.name || selectedAddress?.city}
+                  {deliveryVerdict.country ? `, ${deliveryVerdict.country.name}` : ''}
+                </strong>
+                <div className="tw-mt-0.5">
+                  Estimated arrival: {deliveryVerdict.deliveryDays} ·{' '}
+                  {deliveryVerdict.codAvailable
+                    ? 'Cash on Delivery & Online Payment supported'
+                    : 'Prepaid / Online Payment only'}
+                </div>
+              </div>
+            )}
+            {checkoutBlocked && deliveryVerdict && (
+              <div className="tw-mt-3">
+                <ComingSoonNoticeCard
+                  verdict={deliveryVerdict}
+                  locationInput={selectedAddress || {}}
+                  productName={lines[0]?.name || 'Cart order'}
+                />
+              </div>
             )}
           </fieldset>
 
@@ -267,11 +333,27 @@ export function CheckoutPage() {
             <legend><span className="sf-section-step">2</span>{t('checkout.payment')}</legend>
             <p className="sf-checkout-section-hint">{t('checkout.paymentHint')}</p>
             <div className="sf-choice-list">
-              <ChoiceCard name="payment" value="cash" checked={payment === 'cash'} onChange={() => choosePayment('cash')}>
-                <span className="sf-choice-title">{t('checkout.cash')}</span>
-                <span className="sf-choice-line">{t('checkout.cashHint')}</span>
-              </ChoiceCard>
-              <ChoiceCard name="payment" value="online" checked={payment === 'online'} onChange={() => choosePayment('online')}>
+              {!codDisallowed ? (
+                <ChoiceCard
+                  name="payment"
+                  value="cash"
+                  checked={effectivePayment === 'cash'}
+                  onChange={() => choosePayment('cash')}
+                >
+                  <span className="sf-choice-title">{t('checkout.cash')}</span>
+                  <span className="sf-choice-line">{t('checkout.cashHint')}</span>
+                </ChoiceCard>
+              ) : (
+                <Notice tone="info" className="sf-checkout-notice">
+                  Cash on Delivery is not available for {selectedAddress?.city || 'this location'}. Online Payment is available.
+                </Notice>
+              )}
+              <ChoiceCard
+                name="payment"
+                value="online"
+                checked={effectivePayment === 'online'}
+                onChange={() => choosePayment('online')}
+              >
                 <span className="sf-choice-title">{t('checkout.online')}</span>
                 <span className="sf-choice-line">{t('checkout.onlineHint')}</span>
               </ChoiceCard>
@@ -292,7 +374,9 @@ export function CheckoutPage() {
             onRemove={(id) => cartStore.removeItem(id)}
           />
           {notice && <Notice tone={notice.tone} className="sf-checkout-notice">{notice.text}</Notice>}
-          <button type="submit" className="sf-place-order">{t('checkout.placeOrder')}</button>
+          <button type="submit" className="sf-place-order" disabled={checkoutBlocked}>
+            {checkoutBlocked ? 'Coming Soon to This Location' : t('checkout.placeOrder')}
+          </button>
           <p className="sf-checkout-preview-note">{t('checkout.previewOnly')}</p>
           <Link className="sf-checkout-back" to={ROUTES.CART}>{t('checkout.backToCart')}</Link>
         </aside>

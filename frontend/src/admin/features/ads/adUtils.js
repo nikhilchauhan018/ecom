@@ -1,14 +1,5 @@
 export const AD_PLACEMENTS = [
   {
-    code: 'home_hero',
-    label: 'Home — Hero Banner',
-    shortLabel: 'Hero Banner',
-    description: 'Full-bleed top banner (y=0) above Search Launcher & Category Circles.',
-    desktopSize: '1440 × 640 px',
-    mobileSize: '780 × 800 px',
-    defaultColor: '#cbd5cf',
-  },
-  {
     code: 'home_after_categories',
     label: 'Home — Below Category Circles',
     shortLabel: 'Below Categories',

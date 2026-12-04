@@ -50,10 +50,24 @@ export const navItems = [
       { label: 'Contact Settings', to: '/ecommerce/contacts/settings' },
     ],
   },
-  { label: 'Sliders', icon: 'image', to: '/sliders' },
-  { label: 'FAQs', icon: 'help', to: '/faqs', chevron: true },
-  { label: 'Newsletters', icon: 'mail', to: '/newsletters' },
-  { label: 'Locations', icon: 'globe', to: '/locations', chevron: true },
+  { label: 'Sliders', icon: 'image', to: '/ecommerce/sliders' },
+  {
+    label: 'FAQs', icon: 'help',
+    children: [
+      { label: 'All FAQs', to: '/ecommerce/faqs' },
+      { label: 'Categories', to: '/ecommerce/faqs/categories' },
+    ],
+  },
+  { label: 'Newsletters', icon: 'mail', to: '/ecommerce/newsletters' },
+  {
+    label: 'Locations', icon: 'globe',
+    children: [
+      { label: 'Countries', to: '/ecommerce/locations/countries' },
+      { label: 'States', to: '/ecommerce/locations/states' },
+      { label: 'Cities & Delivery', to: '/ecommerce/locations/cities' },
+      { label: 'Rules & Waitlist', to: '/ecommerce/locations/rules' },
+    ],
+  },
   { label: 'Media', icon: 'folder', to: '/media' },
   { label: 'Appearance', icon: 'brush', to: '/appearance', chevron: true },
   { label: 'Tools', icon: 'wrench', to: '/tools', chevron: true },
