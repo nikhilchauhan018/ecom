@@ -29,7 +29,13 @@ export const navItems = [
       { label: 'Tags', to: '/ecommerce/blog/tags' },
     ],
   },
-  { label: 'Payments', icon: 'card', to: '/payments', chevron: true },
+  {
+    label: 'Payments', icon: 'card',
+    children: [
+      { label: 'Transactions', to: '/ecommerce/payments/transactions' },
+      { label: 'Payment Methods', to: '/ecommerce/payments/methods' },
+    ],
+  },
   { label: 'Ads', icon: 'megaphone', to: '/ads', chevron: true },
   { label: 'Contact', icon: 'mail', to: '/contact', badge: 56, chevron: true },
   { label: 'Sliders', icon: 'image', to: '/sliders' },

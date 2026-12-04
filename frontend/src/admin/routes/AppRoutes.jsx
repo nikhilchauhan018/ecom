@@ -30,6 +30,9 @@ const PagesPage = lazy(() =>
 const BlogPage = lazy(() =>
   import('../../client/blog').then(({ BlogModule }) => ({ default: BlogModule })),
 );
+const TransactionsPage = lazy(() => import('../features/payments/TransactionsPage'));
+const TransactionDetailPage = lazy(() => import('../features/payments/TransactionDetailPage'));
+const PaymentMethodsPage = lazy(() => import('../features/payments/PaymentMethodsPage'));
 
 export default function AppRoutes() {
   return (
@@ -67,6 +70,10 @@ export default function AppRoutes() {
           <Route path="blog/posts" element={<BlogPage section="posts" />} />
           <Route path="blog/categories" element={<BlogPage section="categories" />} />
           <Route path="blog/tags" element={<BlogPage section="tags" />} />
+          <Route path="payments" element={<Navigate to="/ecommerce/payments/transactions" replace />} />
+          <Route path="payments/transactions" element={<TransactionsPage />} />
+          <Route path="payments/transactions/:id" element={<TransactionDetailPage />} />
+          <Route path="payments/methods" element={<PaymentMethodsPage />} />
           <Route path="*" element={<ComingSoonPage />} />
         </Route>
       </Routes>
