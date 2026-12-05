@@ -321,8 +321,8 @@ export default function CitiesPage() {
             </p>
           </div>
         ) : (
-          <div className="tw-overflow-x-auto">
-            <table className="admin-table tw-mt-5 tw-w-full tw-min-w-[940px]">
+          <div className="tw-mt-5 tw-overflow-x-auto">
+            <table className="admin-table tw-w-full tw-min-w-[700px]">
               <caption className="visually-hidden">Deliverable cities</caption>
               <thead>
                 <tr>

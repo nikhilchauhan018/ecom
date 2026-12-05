@@ -200,8 +200,8 @@ export default function SlidersPage() {
             )}
           </div>
         ) : (
-          <div className="tw-overflow-x-auto">
-            <table className="admin-table tw-mt-5 tw-w-full tw-min-w-[880px]">
+          <div className="tw-mt-5 tw-overflow-x-auto">
+            <table className="admin-table tw-w-full tw-min-w-[680px]">
               <caption className="visually-hidden">Storefront sliders</caption>
               <thead>
                 <tr>

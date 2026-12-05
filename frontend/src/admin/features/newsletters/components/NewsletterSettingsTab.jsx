@@ -262,15 +262,17 @@ function SettingsForm({ initial, onSaved }) {
   );
 }
 
+const NO_PARAMS = {};
+
 export default function NewsletterSettingsTab() {
-  const { data: settings, error, loading, reload } = useResource(getNewsletterSettings);
+  const { data: settings, error, reload } = useResource(getNewsletterSettings, NO_PARAMS);
 
   if (error) {
     return <LoadError message="Unable to load newsletter settings." onRetry={reload} />;
   }
-  if (loading || !settings) {
+  if (!settings) {
     return <LoadingBlock label="Loading newsletter settings" className="tw-h-48" />;
   }
 
-  return <SettingsForm key={settings.replyToEmail} initial={settings} onSaved={reload} />;
+  return <SettingsForm key="newsletter-settings-form" initial={settings} onSaved={reload} />;
 }

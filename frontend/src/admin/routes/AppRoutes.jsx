@@ -49,6 +49,7 @@ const CountriesPage = lazy(() => import('../features/locations/CountriesPage'));
 const StatesPage = lazy(() => import('../features/locations/StatesPage'));
 const CitiesPage = lazy(() => import('../features/locations/CitiesPage'));
 const LocationRulesPage = lazy(() => import('../features/locations/LocationRulesPage'));
+const MediaPage = lazy(() => import('../features/media/MediaPage'));
 
 export default function AppRoutes() {
   return (
@@ -111,6 +112,7 @@ export default function AppRoutes() {
           <Route path="locations/states" element={<StatesPage />} />
           <Route path="locations/cities" element={<CitiesPage />} />
           <Route path="locations/rules" element={<LocationRulesPage />} />
+          <Route path="media" element={<MediaPage />} />
           <Route path="*" element={<ComingSoonPage />} />
         </Route>
       </Routes>

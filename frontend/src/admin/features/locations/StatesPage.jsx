@@ -206,8 +206,8 @@ export default function StatesPage() {
             </p>
           </div>
         ) : (
-          <div className="tw-overflow-x-auto">
-            <table className="admin-table tw-mt-5 tw-w-full tw-min-w-[820px]">
+          <div className="tw-mt-5 tw-overflow-x-auto">
+            <table className="admin-table tw-w-full tw-min-w-[640px]">
               <caption className="visually-hidden">States and regions</caption>
               <thead>
                 <tr>

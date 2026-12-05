@@ -68,7 +68,7 @@ export const navItems = [
       { label: 'Rules & Waitlist', to: '/ecommerce/locations/rules' },
     ],
   },
-  { label: 'Media', icon: 'folder', to: '/media' },
+  { label: 'Media', icon: 'folder', to: '/ecommerce/media' },
   { label: 'Appearance', icon: 'brush', to: '/appearance', chevron: true },
   { label: 'Tools', icon: 'wrench', to: '/tools', chevron: true },
   { label: 'Settings', icon: 'cog', to: '/settings' },

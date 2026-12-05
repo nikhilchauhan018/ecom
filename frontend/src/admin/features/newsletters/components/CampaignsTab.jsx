@@ -167,7 +167,7 @@ export default function CampaignsTab({ onChanged }) {
         </div>
       ) : (
         <div className="tw-overflow-x-auto">
-          <table className="admin-table tw-w-full tw-min-w-[920px]">
+          <table className="admin-table tw-w-full tw-min-w-[700px]">
             <caption className="visually-hidden">Newsletter email campaigns</caption>
             <thead>
               <tr>

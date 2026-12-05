@@ -410,8 +410,8 @@ export default function FaqsPage() {
           </div>
         ) : (
           <>
-            <div className="tw-overflow-x-auto">
-              <table className="admin-table tw-mt-5 tw-w-full tw-min-w-[960px]">
+            <div className="tw-mt-5 tw-overflow-x-auto">
+              <table className="admin-table tw-w-full tw-min-w-[700px]">
                 <caption className="visually-hidden">Storefront FAQs</caption>
                 <thead>
                   <tr>

@@ -259,8 +259,8 @@ export default function CountriesPage() {
             </p>
           </div>
         ) : (
-          <div className="tw-overflow-x-auto">
-            <table className="admin-table tw-mt-5 tw-w-full tw-min-w-[840px]">
+          <div className="tw-mt-5 tw-overflow-x-auto">
+            <table className="admin-table tw-w-full tw-min-w-[660px]">
               <caption className="visually-hidden">Countries</caption>
               <thead>
                 <tr>

@@ -38,8 +38,8 @@ export default function ContactsTable({
   const allSelected = contacts.length > 0 && selected.length === contacts.length;
 
   return (
-    <div className="tw-overflow-x-auto">
-      <table className="admin-table tw-mt-5 tw-w-full tw-min-w-[960px]">
+    <div className="tw-mt-5 tw-overflow-x-auto">
+      <table className="admin-table tw-w-full tw-min-w-[720px]">
         <caption className="visually-hidden">Customer contact messages</caption>
         <thead>
           <tr>

@@ -37,8 +37,8 @@ export default function TransactionsTable({
   const allSelected = transactions.length > 0 && selected.length === transactions.length;
 
   return (
-    <div className="tw-overflow-x-auto">
-      <table className="admin-table tw-mt-5 tw-w-full tw-min-w-[960px]">
+    <div className="tw-mt-5 tw-overflow-x-auto">
+      <table className="admin-table tw-w-full tw-min-w-[720px]">
         <caption className="visually-hidden">Payment transactions</caption>
         <thead>
           <tr>
