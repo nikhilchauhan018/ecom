@@ -271,8 +271,8 @@ export default function FaqCategoriesPage() {
             )}
           </div>
         ) : (
-          <div className="tw-overflow-x-auto">
-            <table className="admin-table tw-mt-5 tw-w-full tw-min-w-[840px]">
+          <div className="tw-mt-5 tw-overflow-x-auto">
+            <table className="admin-table tw-w-full tw-min-w-[640px]">
               <caption className="visually-hidden">FAQ Categories</caption>
               <thead>
                 <tr>

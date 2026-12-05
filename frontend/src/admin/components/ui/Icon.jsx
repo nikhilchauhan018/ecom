@@ -16,6 +16,14 @@ const PATHS = {
   box: 'M4 7l8-4 8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10', truck: 'M3 6h11v10H3zM14 10h4l3 3v3h-7zM7 19a2 2 0 100-4 2 2 0 000 4M18 19a2 2 0 100-4 2 2 0 000 4',
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z',
   close: 'M6 6l12 12M18 6L6 18', arrowUp: 'M12 19V5M6 11l6-6 6 6', arrowDown: 'M12 5v14M18 13l-6 6-6-6',
+  upload: 'M12 16V4M7 9l5-5 5 5M5 20h14',
+  copy: 'M9 9h10v11H9zM5 15H4a1 1 0 01-1-1V4a1 1 0 011-1h10a1 1 0 011 1v1',
+  star: 'M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9L12 3z',
+  grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  video: 'M3 7h12v10H3zM15 10l6-3v10l-6-3',
+  file: 'M6 3h8l4 4v14H6zM14 3v4h4',
+  folderPlus: 'M3 6h6l2 2h10v11H3zM12 11v5M9.5 13.5h5',
+  link: 'M10 14a4 4 0 005.7 0l2.8-2.8a4 4 0 00-5.7-5.7L11 7.3M14 10a4 4 0 00-5.7 0l-2.8 2.8a4 4 0 005.7 5.7L13 16.7',
 };
 
 export default function Icon({ name, size = 20, ...rest }) {

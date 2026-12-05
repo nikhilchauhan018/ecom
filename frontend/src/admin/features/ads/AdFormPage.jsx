@@ -17,6 +17,7 @@ import {
   validateAdForm,
 } from './adUtils';
 import AdLivePreview from './components/AdLivePreview';
+import MediaPickerModal from '../media/components/MediaPickerModal';
 
 const EMPTY_FORM = {
   name: '',
@@ -38,9 +39,10 @@ const EMPTY_FORM = {
   endsAt: '',
 };
 
-function CreativePicker({ label, hint, value, onChange }) {
+function CreativePicker({ label, hint, value, onChange, onSelectAsset }) {
   const fileRef = useRef(null);
   const [showUrl, setShowUrl] = useState(false);
+  const [showMedia, setShowMedia] = useState(false);
 
   const handleFile = (event) => {
     const file = event.target.files?.[0];
@@ -66,13 +68,23 @@ function CreativePicker({ label, hint, value, onChange }) {
         </div>
         <div className="tw-flex tw-flex-col tw-gap-1 tw-text-sm">
           <input ref={fileRef} type="file" accept="image/*" className="visually-hidden" onChange={handleFile} />
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            className="link-brand tw-w-fit tw-border-0 tw-bg-transparent tw-p-0 tw-text-left tw-font-medium hover:tw-underline"
-          >
-            Choose image
-          </button>
+          <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2">
+            <button
+              type="button"
+              onClick={() => setShowMedia(true)}
+              className="link-brand tw-w-fit tw-border-0 tw-bg-transparent tw-p-0 tw-text-left tw-font-medium hover:tw-underline"
+            >
+              Media Library
+            </button>
+            <span className="tw-text-xs tw-text-muted">·</span>
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="link-brand tw-w-fit tw-border-0 tw-bg-transparent tw-p-0 tw-text-left tw-text-xs tw-font-medium hover:tw-underline"
+            >
+              Upload file
+            </button>
+          </div>
           <div className="tw-flex tw-items-center tw-gap-1.5 tw-text-xs tw-text-muted">
             <span>or</span>
             <button
@@ -104,6 +116,19 @@ function CreativePicker({ label, hint, value, onChange }) {
           value={value}
           onChange={(event) => onChange(event.target.value)}
           className="tw-mt-2.5 tw-h-10 tw-bg-card tw-text-sm tw-text-ink tw-border-field"
+        />
+      )}
+      {showMedia && (
+        <MediaPickerModal
+          show={showMedia}
+          title={`Select ${label}`}
+          acceptType="image"
+          defaultFolderId="fld-banners"
+          onSelect={(asset) => {
+            onChange(asset.url);
+            if (onSelectAsset) onSelectAsset(asset);
+          }}
+          onClose={() => setShowMedia(false)}
         />
       )}
     </div>
@@ -407,6 +432,9 @@ export default function AdFormPage() {
                 hint={`Recommended ${placementMeta.desktopSize}`}
                 value={form.imageUrl}
                 onChange={(url) => updateField('imageUrl', url)}
+                onSelectAsset={(asset) => {
+                  if (!form.imageAlt && asset.alt) updateField('imageAlt', asset.alt);
+                }}
               />
               <CreativePicker
                 label="Mobile banner image (optional)"

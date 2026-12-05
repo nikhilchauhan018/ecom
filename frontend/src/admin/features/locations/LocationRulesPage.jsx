@@ -21,6 +21,7 @@ import {
 import ConfirmLocationModal from './components/ConfirmLocationModal';
 
 const storeSettings = getStoreSettings();
+const NO_PARAMS = {};
 
 function RulesForm({ initialSettings, onSaved }) {
   const [enforceServiceability, setEnforceServiceability] = useState(
@@ -302,7 +303,10 @@ function RulesForm({ initialSettings, onSaved }) {
 }
 
 export default function LocationRulesPage() {
-  const { data: result, error, loading, reload } = useResource(getLocationRulesAndWaitlist);
+  const { data: result, error, reload } = useResource(
+    getLocationRulesAndWaitlist,
+    NO_PARAMS,
+  );
 
   const waitlist = result?.waitlist ?? [];
   const rulesSettings = result?.settings;
@@ -367,12 +371,12 @@ export default function LocationRulesPage() {
 
       {error ? (
         <LoadError message="Unable to load location rules." onRetry={reload} />
-      ) : loading || !rulesSettings ? (
+      ) : !rulesSettings ? (
         <LoadingBlock label="Loading location rules" className="tw-h-64" />
       ) : (
         <>
           <RulesForm
-            key={rulesSettings.comingSoonTitle}
+            key="location-rules-form"
             initialSettings={rulesSettings}
             onSaved={reload}
           />
@@ -416,7 +420,7 @@ export default function LocationRulesPage() {
               </div>
             ) : (
               <div className="tw-overflow-x-auto">
-                <table className="admin-table tw-w-full tw-min-w-[860px]">
+                <table className="admin-table tw-w-full tw-min-w-[660px]">
                   <caption className="visually-hidden">Location waitlist requests</caption>
                   <thead>
                     <tr>

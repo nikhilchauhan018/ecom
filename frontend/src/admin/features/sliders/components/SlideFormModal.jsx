@@ -8,6 +8,7 @@ import {
   SLIDE_ROUTE_PRESETS,
   validateSlideForm,
 } from '../sliderUtils';
+import MediaPickerModal from '../../media/components/MediaPickerModal';
 
 function buildInitialSlide(slide) {
   if (!slide) {
@@ -40,9 +41,10 @@ function buildInitialSlide(slide) {
   };
 }
 
-function SlideImageField({ label, hint, value, onChange }) {
+function SlideImageField({ label, hint, value, onChange, onSelectAsset }) {
   const inputRef = useRef(null);
   const [showUrl, setShowUrl] = useState(false);
+  const [showMedia, setShowMedia] = useState(false);
 
   const handleFile = (event) => {
     const file = event.target.files?.[0];
@@ -68,13 +70,23 @@ function SlideImageField({ label, hint, value, onChange }) {
         </div>
         <div className="tw-flex tw-flex-col tw-gap-1 tw-text-xs">
           <input ref={inputRef} type="file" accept="image/*" className="visually-hidden" onChange={handleFile} />
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="link-brand tw-w-fit tw-border-0 tw-bg-transparent tw-p-0 tw-font-medium hover:tw-underline"
-          >
-            Choose image
-          </button>
+          <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowMedia(true)}
+              className="link-brand tw-w-fit tw-border-0 tw-bg-transparent tw-p-0 tw-font-medium hover:tw-underline"
+            >
+              Media Library
+            </button>
+            <span className="tw-text-muted">·</span>
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              className="link-brand tw-w-fit tw-border-0 tw-bg-transparent tw-p-0 tw-font-medium hover:tw-underline"
+            >
+              Upload
+            </button>
+          </div>
           <div className="tw-flex tw-items-center tw-gap-1.5 tw-text-muted">
             <span>or</span>
             <button
@@ -106,6 +118,19 @@ function SlideImageField({ label, hint, value, onChange }) {
           value={value}
           onChange={(event) => onChange(event.target.value)}
           className="tw-mt-2 tw-h-9 tw-bg-card tw-text-xs tw-text-ink tw-border-field"
+        />
+      )}
+      {showMedia && (
+        <MediaPickerModal
+          show={showMedia}
+          title={`Select ${label}`}
+          acceptType="image"
+          defaultFolderId="fld-sliders"
+          onSelect={(asset) => {
+            onChange(asset.url);
+            if (onSelectAsset) onSelectAsset(asset);
+          }}
+          onClose={() => setShowMedia(false)}
         />
       )}
     </div>
@@ -225,6 +250,9 @@ export default function SlideFormModal({ show, slide, busy = false, onSave, onCl
               hint="Recommended 1440 × 640 px"
               value={form.imageUrl}
               onChange={(url) => update('imageUrl', url)}
+              onSelectAsset={(asset) => {
+                if (!form.imageAlt && asset.alt) update('imageAlt', asset.alt);
+              }}
             />
             <SlideImageField
               label="Mobile slide image (optional)"

@@ -13,15 +13,16 @@ const INITIAL = { key: null, reloads: -1, data: null, error: null };
  *
  * Returns `{ data, error, loading, reload }`.
  */
-export function useResource(fetcher, params) {
-  const key = JSON.stringify(params);
+export function useResource(fetcher, params = null) {
+  const key = JSON.stringify(params ?? null);
   const [guard] = useState(createLatestOnly);
   const [reloads, setReloads] = useState(0);
   const [state, setState] = useState(INITIAL);
 
   useEffect(() => {
     const request = guard.start();
-    fetcher(JSON.parse(key)).then(
+    const parsedParams = key === undefined ? undefined : JSON.parse(key);
+    fetcher(parsedParams).then(
       (data) => { if (request.isCurrent()) setState({ key, reloads, data, error: null }); },
       (error) => { if (request.isCurrent()) setState({ key, reloads, data: null, error }); },
     );
