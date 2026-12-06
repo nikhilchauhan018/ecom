@@ -5,6 +5,7 @@ import {
   computeContrastColor,
   normalizeHex,
   safeAppearanceUrl,
+  safeLinkHref,
   sanitizeCustomCss,
   sanitizeCustomHtml,
   validateMenuItem,
@@ -35,15 +36,23 @@ describe('appearanceUtils', () => {
     assert.equal(safeAppearanceUrl('//evil.example/x', '/'), '/');
   });
 
-  it('sanitizes custom CSS and strips script/event handlers from custom HTML', () => {
+  it('sanitizes custom CSS and strips script/event handlers and XSS bypasses from custom HTML', () => {
     assert.ok(!sanitizeCustomCss('body{color:red}</style><script>x</script>').includes('</style'));
+    assert.ok(!sanitizeCustomCss('@import url("https://evil.example/a.css");').includes('@import'));
     const cleanHtml = sanitizeCustomHtml(
-      '<div onclick="alert(1)"><a href="javascript:evil()">Hi</a><script>alert(2)</script><strong>Sale</strong></div>',
+      '<div onclick="alert(1)"><a href="javascript:evil()">Hi</a><script>alert(2)</script>' +
+      '<img/onerror=alert(3) src=x><svg/onload=alert(4)>' +
+      '<scr<script></script>ipt>alert(5)</scr</script>ipt>' +
+      '<a href="&#106;avascript:alert(6)">Click</a><strong>Sale</strong></div>',
     );
-    assert.ok(!cleanHtml.includes('<script'));
-    assert.ok(!cleanHtml.includes('onclick'));
-    assert.ok(!cleanHtml.includes('javascript:'));
+    assert.ok(!/<script/i.test(cleanHtml));
+    assert.ok(!/on[a-z]+\s*=/i.test(cleanHtml));
+    assert.ok(!/javascript:/i.test(cleanHtml));
+    assert.ok(!/<svg/i.test(cleanHtml));
     assert.ok(cleanHtml.includes('<strong>Sale</strong>'));
+    assert.equal(safeLinkHref('javascript:alert(1)'), '');
+    assert.equal(safeLinkHref('data:image/svg+xml,<svg/>'), '');
+    assert.equal(safeLinkHref('https://cdn.example.com/file.pdf'), 'https://cdn.example.com/file.pdf');
   });
 
   it('validates theme settings and menu items', () => {
@@ -102,10 +111,12 @@ describe('appearance API service', () => {
       css: '.storefront-root { --brand: #111111; }',
       enableHtml: true,
       headerHtml: '<div>Banner</div><script>bad()</script>',
-      enableJs: false,
+      enableJs: true,
       footerJs: 'console.log("ok")',
     });
     assert.ok(!savedCode.headerHtml.includes('<script'));
+    assert.equal(savedCode.enableJs, false);
+    assert.equal(savedCode.footerJs, '');
 
     await resetAppearanceSection('theme');
     const afterReset = await getAppearanceConfig();

@@ -22,7 +22,11 @@ export async function http(endpoint, options = {}) {
   };
 
   try {
-    const res = await fetch(url, { ...options, headers });
+    const res = await fetch(url, {
+      credentials: 'include',
+      ...options,
+      headers,
+    });
     if (!res.ok) {
       const errorBody = await res.json().catch(() => ({}));
       throw {
@@ -31,7 +35,9 @@ export async function http(endpoint, options = {}) {
         details: errorBody,
       };
     }
-    return await res.json();
+    if (res.status === 204) return null;
+    const text = await res.text();
+    return text ? JSON.parse(text) : null;
   } catch (err) {
     if (err.status) {
       throw err;

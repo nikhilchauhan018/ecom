@@ -5,6 +5,7 @@ import Icon from '../../../components/ui/Icon';
 import Pill from '../../../components/ui/Pill';
 import MediaThumbnail from './MediaThumbnail';
 import { formatFileSize, formatMediaDate } from '../mediaUtils';
+import { safeLinkHref } from '../../appearance/appearanceUtils';
 
 function InspectorEditor({ item, allFolders, onUpdate }) {
   const [name, setName] = useState(item.name || '');
@@ -188,10 +189,11 @@ export default function MediaInspector({
           <Icon name={copied ? 'check' : 'copy'} size={14} /> {copied ? 'URL Copied' : 'Copy URL'}
         </Button>
 
-        {item.url && (
+        {safeLinkHref(item.url) && (
           <a
-            href={item.url}
+            href={safeLinkHref(item.url)}
             download={item.name}
+            rel="noopener noreferrer"
             className="tw-inline-flex tw-h-9 tw-items-center tw-justify-center tw-gap-1.5 tw-rounded-md tw-border tw-border-solid tw-border-field tw-bg-card tw-px-3 tw-text-xs tw-font-medium tw-text-ink hover:tw-bg-page"
           >
             <Icon name="download" size={14} /> Download

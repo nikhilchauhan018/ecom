@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import Card from '../../components/ui/Card';
 import Pill from '../../components/ui/Pill';
 import { LoadError, LoadingBlock } from '../../components/ui/AsyncState';
@@ -20,7 +21,7 @@ export default function ShipmentsPage() {
 
   return <div className="tw-flex tw-flex-col tw-gap-5">
     <header>
-      <div className="tw-text-xs tw-uppercase tw-tracking-[0.12em]"><a href="/" className="link-brand">Dashboard</a><span className="tw-mx-2 tw-text-muted">/</span><span className="tw-text-muted">Ecommerce</span></div>
+      <div className="tw-text-xs tw-uppercase tw-tracking-[0.12em]"><Link to="/ecommerce" className="link-brand">Dashboard</Link><span className="tw-mx-2 tw-text-muted">/</span><span className="tw-text-muted">Ecommerce</span></div>
       <h1 className="tw-mt-2 tw-text-2xl tw-font-semibold">Shipments</h1>
     </header>
     <Card>

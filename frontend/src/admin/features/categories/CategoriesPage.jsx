@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import { LoadError, LoadingBlock } from '../../components/ui/AsyncState';
@@ -44,7 +44,7 @@ export default function CategoriesPage() {
   };
 
   return <div className="tw-flex tw-flex-col tw-gap-5">
-    <header className="tw-flex tw-flex-wrap tw-items-end tw-justify-between tw-gap-3"><div><div className="tw-text-xs tw-uppercase tw-tracking-[0.12em]"><a href="/" className="link-brand">Dashboard</a><span className="tw-mx-2 tw-text-muted">/</span><span className="tw-text-muted">Ecommerce</span></div><h1 className="tw-mt-2 tw-text-2xl tw-font-semibold">Categories</h1></div><div className="tw-flex tw-gap-2"><Button variant="brandOutline" onClick={exportCsv} disabled={!categories.length}>Export CSV</Button><Button onClick={() => navigate('/ecommerce/categories/create')}>Create category</Button></div></header>
+    <header className="tw-flex tw-flex-wrap tw-items-end tw-justify-between tw-gap-3"><div><div className="tw-text-xs tw-uppercase tw-tracking-[0.12em]"><Link to="/ecommerce" className="link-brand">Dashboard</Link><span className="tw-mx-2 tw-text-muted">/</span><span className="tw-text-muted">Ecommerce</span></div><h1 className="tw-mt-2 tw-text-2xl tw-font-semibold">Categories</h1></div><div className="tw-flex tw-gap-2"><Button variant="brandOutline" onClick={exportCsv} disabled={!categories.length}>Export CSV</Button><Button onClick={() => navigate('/ecommerce/categories/create')}>Create category</Button></div></header>
     <Card>
       <div className="tw-flex tw-flex-wrap tw-gap-3"><label className="tw-flex-1"><span className="visually-hidden">Search categories</span><input className="form-control tw-h-11" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search categories..." /></label><select className="form-select tw-h-11 tw-max-w-[180px]" aria-label="Filter category status" value={status} onChange={(event) => setQuery({ status: event.target.value })}><option value="">All statuses</option><option value="active">Active</option><option value="draft">Draft</option></select><select className="form-select tw-h-11 tw-max-w-[220px]" aria-label="Filter parent category" value={parentId} onChange={(event) => setQuery({ parentId: event.target.value })}><option value="">All parent categories</option>{allCategories.filter((category) => !category.parentId).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></div>
       {metadataError && <p role="status" className="tw-mt-3 tw-text-muted">{metadataError}</p>}

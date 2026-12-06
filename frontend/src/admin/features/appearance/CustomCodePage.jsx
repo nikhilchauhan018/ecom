@@ -68,7 +68,7 @@ function CustomCodeEditor({ initialCode, onSaved }) {
           />
           <h1 className="tw-mt-2 tw-text-2xl tw-font-semibold">Custom Code</h1>
           <p className="tw-mt-1 tw-text-sm tw-text-muted">
-            Add custom CSS, HTML, or JavaScript for storefront design tweaks. Never affects the admin panel.
+            Add custom CSS or sanitized HTML blocks for storefront design tweaks. Never affects the admin panel.
           </p>
         </div>
         <div className="tw-flex tw-items-center tw-gap-2">
@@ -103,7 +103,7 @@ function CustomCodeEditor({ initialCode, onSaved }) {
           {[
             { id: 'css', label: 'CSS' },
             { id: 'html', label: 'HTML' },
-            { id: 'js', label: 'JavaScript' },
+            { id: 'js', label: 'Scripts & Tracking' },
           ].map((item) => {
             const active = tab === item.id;
             return (
@@ -191,38 +191,27 @@ function CustomCodeEditor({ initialCode, onSaved }) {
                 className="tw-bg-page tw-font-mono tw-text-sm tw-leading-relaxed tw-text-ink tw-border-field"
               />
               <Form.Text className="tw-text-xs tw-text-muted">
-                Script tags and inline event attributes are automatically stripped.
+                Only safe layout tags and http(s) links are rendered; scripts, iframes, SVG, and inline handlers are stripped.
               </Form.Text>
             </Form.Group>
           </div>
         )}
 
         {tab === 'js' && (
-          <div className="tw-mt-5 tw-space-y-4">
-            <Form.Check
-              type="switch"
-              id="enable-custom-js"
-              label="Enable custom JavaScript on storefront"
-              checked={form.enableJs}
-              onChange={(event) => update('enableJs', event.target.checked)}
-              className="tw-text-sm tw-font-medium"
-            />
-
-            <Form.Group controlId="custom-js-editor">
-              <Form.Label className="tw-text-sm tw-font-medium">Storefront JavaScript</Form.Label>
-              <Form.Control
-                as="textarea"
-                rows={13}
-                spellCheck={false}
-                value={form.footerJs}
-                onChange={(event) => update('footerJs', event.target.value)}
-                placeholder="// Runs on storefront pages inside an error guard"
-                className="tw-bg-page tw-font-mono tw-text-sm tw-leading-relaxed tw-text-ink tw-border-field"
-              />
-              <Form.Text className="tw-text-xs tw-text-muted">
-                Runs only on storefront routes inside a try/catch guard. Paste only scripts you trust.
-              </Form.Text>
-            </Form.Group>
+          <div className="tw-mt-5 tw-space-y-3">
+            <div
+              role="status"
+              className="tw-rounded-lg tw-border tw-border-solid tw-border-hair tw-bg-page tw-p-4 tw-text-sm"
+            >
+              <div className="tw-font-semibold tw-text-ink">
+                Arbitrary browser JavaScript execution is disabled for security
+              </div>
+              <p className="tw-mt-1 tw-mb-0 tw-text-muted">
+                Running arbitrary JavaScript stored in browser storage exposes storefront shoppers to script injection.
+                To add Google Analytics (GA4), Meta Pixel, or Google Tag Manager safely, configure your verified tracking
+                IDs under <strong>Settings → Website Tracking</strong>.
+              </p>
+            </div>
           </div>
         )}
       </Card>

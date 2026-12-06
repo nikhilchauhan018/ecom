@@ -1,11 +1,16 @@
 /**
  * Safely escapes JSON string for safe embedding into HTML <script> tags.
- * Replaces '<' with '\u003c' to prevent XSS breakout.
+ * Escapes '<', '>', '&', and JS line separators (\u2028, \u2029) to prevent script breakout.
  * @param {object} data
  * @returns {string}
  */
 export function safeJsonLd(data) {
-  return JSON.stringify(data).replace(/</g, '\\u003c');
+  return JSON.stringify(data ?? {})
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 }
 
 /**

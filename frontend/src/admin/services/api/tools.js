@@ -193,7 +193,18 @@ export function buildStoreBackupObject() {
     BACKUP_STORAGE_ALLOWLIST.forEach((key) => {
       try {
         const raw = window.localStorage.getItem(key);
-        if (raw) storage[key] = JSON.parse(raw);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (key === 'ecom_store_settings_v1' && parsed?.email) {
+            delete parsed.email.smtpPassword;
+            delete parsed.email.password;
+          }
+          if (key === 'ecom_appearance_config_v1' && parsed?.customCode) {
+            parsed.customCode.enableJs = false;
+            parsed.customCode.footerJs = '';
+          }
+          storage[key] = parsed;
+        }
       } catch {
         // Skip unreadable key
       }

@@ -9,6 +9,7 @@ import {
   summarizeMedia,
   validateFolderName,
   validateUploadFile,
+  validateUrlImport,
 } from './mediaUtils.js';
 import {
   addMediaFromUrl,
@@ -47,10 +48,14 @@ describe('mediaUtils', () => {
     assert.equal(validateFolderName('Winter Lookbook', siblings), '');
   });
 
-  it('validates upload file size and supported file types', () => {
+  it('validates upload file size and supported file types while blocking SVG uploads', () => {
     assert.equal(validateUploadFile({ name: 'banner.webp', type: 'image/webp', size: 2048 }), '');
     assert.ok(validateUploadFile({ name: 'huge.png', type: 'image/png', size: 15 * 1024 * 1024 }));
     assert.ok(validateUploadFile({ name: 'script.exe', type: 'application/octet-stream', size: 1024 }));
+    assert.ok(validateUploadFile({ name: 'payload.svg', type: 'image/svg+xml', size: 512 }));
+    assert.ok(validateUrlImport({ url: '//evil.example/a.png' }).url);
+    assert.ok(validateUrlImport({ url: 'data:image/svg+xml,<svg/>' }).url);
+    assert.deepEqual(validateUrlImport({ url: 'https://cdn.example.com/hero.webp' }), {});
   });
 
   it('builds folder breadcrumb trails and descendant sets', () => {

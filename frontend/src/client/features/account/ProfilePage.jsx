@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AccountShell } from './components/AccountShell';
 import { ChangePhoneDialog } from './ChangePhoneDialog';
 import { AsyncState } from '../../components/ui/AsyncState';
@@ -11,6 +12,7 @@ import { authStore } from '../../stores/authStore';
 import { useResource } from '../../hooks/useResource';
 import { useT } from '../../hooks/useT';
 import { useUnsavedChangesWarning } from '../../hooks/useUnsavedChangesWarning';
+import { ROUTES } from '../../config/constants';
 import { getErrorMessage, translateFieldErrors } from '../../utils/errors';
 import { LIMITS, validateProfile } from '../../utils/validators';
 
@@ -133,6 +135,18 @@ function ProfileForm({ initial }) {
             {t('profile.changePhone')}
           </Button>
         </div>
+      </section>
+
+      <section className="tw-rounded-2xl tw-border tw-border-[var(--c-badge-sale-bg)] tw-p-4 lg:tw-p-6">
+        <h2 className="tw-m-0 tw-mb-2 tw-text-base tw-font-semibold tw-text-ink">{t('security.dangerTitle')}</h2>
+        <p className="tw-m-0 tw-mb-3 tw-text-sm tw-text-[var(--c-muted)]">{t('security.deleteHint')}</p>
+        <Link
+          to={ROUTES.ACCOUNT_DELETE}
+          className="touch-target tw-inline-flex tw-items-center tw-gap-2 tw-text-sm tw-font-semibold tw-text-[var(--c-danger)]"
+        >
+          <Icon name="trash" size={16} />
+          {t('security.deleteLink')}
+        </Link>
       </section>
 
       {changingPhone && (

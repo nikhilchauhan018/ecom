@@ -59,6 +59,8 @@ const MaintenanceBackupPage = lazy(() => import('../features/tools/MaintenanceBa
 const ActivityLogPage = lazy(() => import('../features/tools/ActivityLogPage'));
 const SettingsHubPage = lazy(() => import('../features/settings/SettingsHubPage'));
 const SettingDetailPage = lazy(() => import('../features/settings/SettingDetailPage'));
+const PlatformHubPage = lazy(() => import('../features/platform/PlatformHubPage'));
+const PlatformDetailPage = lazy(() => import('../features/platform/PlatformDetailPage'));
 
 export default function AppRoutes() {
   return (
@@ -133,6 +135,8 @@ export default function AppRoutes() {
           <Route path="tools/activity-log" element={<ActivityLogPage />} />
           <Route path="settings" element={<SettingsHubPage />} />
           <Route path="settings/:section" element={<SettingDetailPage />} />
+          <Route path="platform" element={<PlatformHubPage />} />
+          <Route path="platform/:module" element={<PlatformDetailPage />} />
           <Route path="*" element={<ComingSoonPage />} />
         </Route>
       </Routes>

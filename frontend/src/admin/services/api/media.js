@@ -27,6 +27,19 @@ function notify() {
 
 let memoryStore = null;
 
+function revokeBlobUrls(items = []) {
+  if (typeof URL === 'undefined' || typeof URL.revokeObjectURL !== 'function') return;
+  items.forEach((item) => {
+    if (item && typeof item.url === 'string' && item.url.startsWith('blob:')) {
+      try {
+        URL.revokeObjectURL(item.url);
+      } catch {
+        // Ignore already-revoked URLs
+      }
+    }
+  });
+}
+
 function loadStore() {
   if (memoryStore) return memoryStore;
   if (typeof window !== 'undefined' && window.localStorage) {
@@ -35,6 +48,12 @@ function loadStore() {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.folders) && Array.isArray(parsed.items)) {
+          // Strip expired blob: URLs from previous sessions so they never render broken links
+          parsed.items = parsed.items.map((item) =>
+            item && typeof item.url === 'string' && item.url.startsWith('blob:')
+              ? { ...item, url: '' }
+              : item,
+          );
           memoryStore = parsed;
           return memoryStore;
         }
@@ -51,7 +70,15 @@ function saveStore(store) {
   memoryStore = store;
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+      const persistable = {
+        ...store,
+        items: store.items.map((item) =>
+          item && typeof item.url === 'string' && item.url.startsWith('blob:')
+            ? { ...item, url: '' }
+            : item,
+        ),
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(persistable));
     } catch {
       // Storage quota may be reached with large binary uploads; keep in memory safely
     }
@@ -65,6 +92,7 @@ export function subscribeMedia(callback) {
 }
 
 export function resetMediaStore() {
+  if (memoryStore?.items) revokeBlobUrls(memoryStore.items);
   memoryStore = clone(initialMediaData);
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
@@ -173,6 +201,7 @@ export async function restoreFolder(id) {
 export async function deleteFolderPermanently(id) {
   const store = loadStore();
   const targetIds = getDescendantFolderIds(store.folders, id);
+  revokeBlobUrls(store.items.filter((item) => targetIds.has(item.folderId)));
   store.folders = store.folders.filter((f) => !targetIds.has(f.id));
   store.items = store.items.filter((item) => !targetIds.has(item.folderId));
   saveStore(store);
@@ -393,6 +422,7 @@ export async function deleteMediaPermanently(ids = []) {
   const store = loadStore();
   const idSet = new Set(ids);
   const before = store.items.length;
+  revokeBlobUrls(store.items.filter((item) => idSet.has(item.id)));
   store.items = store.items.filter((item) => !idSet.has(item.id));
   const deleted = before - store.items.length;
   if (deleted) saveStore(store);
@@ -401,6 +431,7 @@ export async function deleteMediaPermanently(ids = []) {
 
 export async function emptyMediaTrash() {
   const store = loadStore();
+  revokeBlobUrls(store.items.filter((item) => Boolean(item.trashedAt)));
   store.items = store.items.filter((item) => !item.trashedAt);
   store.folders = store.folders.filter((folder) => !folder.trashedAt);
   saveStore(store);

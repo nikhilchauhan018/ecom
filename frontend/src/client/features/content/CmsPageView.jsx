@@ -10,6 +10,10 @@ import {
   subscribePages,
 } from '../../../admin/pages/services/pagesService';
 import { safeAssetSrc } from '../../../admin/features/appearance/appearanceUtils';
+import { useSettings } from '../../hooks/useSettings';
+import { formatMoney } from '../../utils/formatMoney';
+
+const SAFE_MAILTO_EMAIL = /^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]{2,}$/;
 
 const SIZE_CHART_CM = [
   { size: 'XS', chest: '84–88', waist: '66–70', length: '66' },
@@ -131,7 +135,7 @@ function NewsletterBlock({ heading }) {
   );
 }
 
-function PageBlock({ block }) {
+function PageBlock({ block, settings }) {
   switch (block.type) {
     case 'heading':
       return block.level === 3 ? (
@@ -143,7 +147,7 @@ function PageBlock({ block }) {
     case 'text':
       return (
         <div className="tw-space-y-2.5">
-          {block.text.split(/\n{2,}/).map((para, idx) => (
+          {String(block.text || '').split(/\n{2,}/).map((para, idx) => (
             <p key={idx} className="tw-m-0 tw-whitespace-pre-line tw-text-sm tw-leading-relaxed tw-text-ink">
               {para}
             </p>
@@ -164,27 +168,32 @@ function PageBlock({ block }) {
         </div>
       );
 
-    case 'contactInfo':
+    case 'contactInfo': {
+      const safeEmail = typeof block.email === 'string' && SAFE_MAILTO_EMAIL.test(block.email.trim())
+        ? block.email.trim()
+        : '';
+      const safeTel = typeof block.phone === 'string' ? block.phone.replace(/[^\d+]/g, '') : '';
       return (
         <div className="tw-rounded-2xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-card)] tw-p-5">
           <h2 className="tw-m-0 tw-mb-3 tw-text-base tw-font-semibold tw-text-ink">{block.title}</h2>
           <div className="tw-flex tw-flex-wrap tw-gap-4 tw-text-sm">
-            {block.phone && (
-              <a href={`tel:${block.phone.replace(/[^\d+]/g, '')}`} className="tw-text-ink tw-no-underline">
+            {safeTel && (
+              <a href={`tel:${safeTel}`} className="tw-text-ink tw-no-underline">
                 Phone: {block.phone}
               </a>
             )}
-            {block.email && (
-              <a href={`mailto:${block.email}`} className="tw-text-ink tw-no-underline">
-                Email: {block.email}
+            {safeEmail && (
+              <a href={`mailto:${safeEmail}`} className="tw-text-ink tw-no-underline">
+                Email: {safeEmail}
               </a>
             )}
-            {!block.phone && !block.email && (
+            {!safeTel && !safeEmail && (
               <span className="tw-text-[var(--c-muted)]">Contact details available via the form below.</span>
             )}
           </div>
         </div>
       );
+    }
 
     case 'contactForm':
       return <ContactFormBlock successMessage={block.successMessage} />;
@@ -224,7 +233,7 @@ function PageBlock({ block }) {
     }
 
     case 'productCollection': {
-      const slug = block.collectionSlug.toLowerCase();
+      const slug = String(block.collectionSlug || '').toLowerCase();
       const matched = catalogProducts.filter(
         (p) => p.category === slug || p.gender === slug || p.fabric === slug,
       );
@@ -242,7 +251,9 @@ function PageBlock({ block }) {
                 style={{ backgroundColor: item.colorHex || '#f2f2ef' }}
               />
               <div className="tw-truncate tw-text-sm tw-font-medium">{item.name}</div>
-              <div className="tw-text-sm tw-text-[var(--c-muted)]">${item.price.toFixed(2)}</div>
+              <div className="tw-text-sm tw-text-[var(--c-muted)]">
+                {formatMoney(Number(item.price) || 0, settings)}
+              </div>
             </Link>
           ))}
         </div>
@@ -259,6 +270,7 @@ function PageBlock({ block }) {
 
 export function CmsPageView() {
   const { slug = '' } = useParams();
+  const settings = useSettings();
   const [page, setPage] = useState(() => getPublishedPageBySlug(slug));
 
   useEffect(() => {
@@ -303,7 +315,7 @@ export function CmsPageView() {
       {page.blocks?.length > 0 ? (
         <div className="tw-flex tw-flex-col tw-gap-5">
           {page.blocks.map((block) => (
-            <PageBlock key={block.id} block={block} />
+            <PageBlock key={block.id} block={block} settings={settings} />
           ))}
         </div>
       ) : (

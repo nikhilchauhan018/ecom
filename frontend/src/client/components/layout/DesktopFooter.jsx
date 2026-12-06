@@ -4,7 +4,7 @@ import { useSettings } from '../../hooks/useSettings';
 import { useAppearance } from '../../hooks/useAppearance';
 import { useT } from '../../hooks/useT';
 import { safeHttpUrl } from '../../utils/safeUrl';
-import { safeAppearanceUrl } from '../../../admin/features/appearance/appearanceUtils';
+import { safeAppearanceUrl, safeAssetSrc } from '../../../admin/features/appearance/appearanceUtils';
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -17,10 +17,13 @@ export function DesktopFooter() {
   const { t } = useT();
 
   const storeName = appearance.theme?.storeName || settings.storeName;
-  const logoSrc = appearance.theme?.logoUrl || settings.logo?.src || '';
+  const logoSrc = safeAssetSrc(appearance.theme?.logoUrl || settings.logo?.src || '');
   const shopLinks = (appearance.menus?.footerShop || []).filter((item) => item.enabled !== false);
   const supportLinks = (appearance.menus?.footerSupport || []).filter((item) => item.enabled !== false);
-  const socialLinks = appearance.menus?.social?.length ? appearance.menus.social : settings.social || [];
+  const rawSocialLinks = appearance.menus?.social?.length ? appearance.menus.social : settings.social || [];
+  const socialLinks = rawSocialLinks
+    .map((item) => ({ ...item, safeHref: safeHttpUrl(item.url, '') }))
+    .filter((item) => Boolean(item.safeHref));
   const description =
     appearance.menus?.footerDescription || t('footer.aboutDescription', { storeName });
 
@@ -110,7 +113,7 @@ export function DesktopFooter() {
               {socialLinks.map((item, idx) => (
                 <a
                   key={item.id || idx}
-                  href={safeHttpUrl(item.url)}
+                  href={item.safeHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="tw-px-3 tw-py-1.5 tw-rounded-full tw-bg-white tw-border tw-border-[var(--c-hair)] tw-text-xs tw-font-medium tw-text-ink hover:tw-bg-[var(--brand)] hover:tw-text-[var(--brand-contrast)] tw-transition-colors"

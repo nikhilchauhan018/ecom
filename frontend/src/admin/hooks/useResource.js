@@ -13,19 +13,34 @@ const INITIAL = { key: null, reloads: -1, data: null, error: null };
  *
  * Returns `{ data, error, loading, reload }`.
  */
+function safeStringify(value) {
+  try {
+    return JSON.stringify(value ?? null);
+  } catch {
+    return 'null';
+  }
+}
+
 export function useResource(fetcher, params = null) {
-  const key = JSON.stringify(params ?? null);
+  const key = safeStringify(params);
   const [guard] = useState(createLatestOnly);
   const [reloads, setReloads] = useState(0);
   const [state, setState] = useState(INITIAL);
 
   useEffect(() => {
     const request = guard.start();
-    const parsedParams = key === undefined ? undefined : JSON.parse(key);
-    fetcher(parsedParams).then(
-      (data) => { if (request.isCurrent()) setState({ key, reloads, data, error: null }); },
-      (error) => { if (request.isCurrent()) setState({ key, reloads, data: null, error }); },
-    );
+    let parsedParams;
+    try {
+      parsedParams = key === undefined ? undefined : JSON.parse(key);
+    } catch {
+      parsedParams = null;
+    }
+    Promise.resolve()
+      .then(() => fetcher(parsedParams))
+      .then(
+        (data) => { if (request.isCurrent()) setState({ key, reloads, data, error: null }); },
+        (error) => { if (request.isCurrent()) setState({ key, reloads, data: null, error }); },
+      );
     return () => guard.cancel();
   }, [fetcher, guard, key, reloads]);
 

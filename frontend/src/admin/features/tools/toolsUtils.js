@@ -10,6 +10,7 @@ export const BACKUP_STORAGE_ALLOWLIST = [
   'ecom_media_library_v1',
   'ecom_locations_v1',
   'ecom_store_settings_v1',
+  'ecom_platform_admin_v1',
 ];
 
 export const SAMPLE_PRODUCTS_CSV = [
@@ -191,6 +192,49 @@ export function parseProductsCsv(rawText) {
   return { validRows, errors, truncated };
 }
 
+const BLOCKED_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function stripUnsafeKeys(value, depth = 0) {
+  if (depth > 12 || value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map((item) => stripUnsafeKeys(item, depth + 1));
+  const clean = {};
+  for (const key of Object.keys(value)) {
+    if (BLOCKED_OBJECT_KEYS.has(key)) continue;
+    clean[key] = stripUnsafeKeys(value[key], depth + 1);
+  }
+  return clean;
+}
+
+function sanitizeBackupEntry(key, val) {
+  const clean = stripUnsafeKeys(val);
+  if (key === 'ecom_appearance_config_v1' && clean && typeof clean === 'object') {
+    if (clean.customCode && typeof clean.customCode === 'object') {
+      clean.customCode.enableJs = false;
+      clean.customCode.footerJs = '';
+    }
+  }
+  if (key === 'ecom_store_settings_v1' && clean && typeof clean === 'object') {
+    if (clean.email && typeof clean.email === 'object') {
+      delete clean.email.smtpPassword;
+      delete clean.email.password;
+    }
+  }
+  if (key === 'ecom_media_library_v1' && clean && typeof clean === 'object' && Array.isArray(clean.items)) {
+    clean.items = clean.items.map((item) => {
+      if (!item || typeof item !== 'object') return item;
+      const rawUrl = String(item.url || '').trim();
+      const safeUrl =
+        /^https?:\/\//i.test(rawUrl) ||
+        (rawUrl.startsWith('/') && !rawUrl.startsWith('//')) ||
+        /^data:image\/(png|jpe?g|webp|gif|avif|svg\+xml);/i.test(rawUrl)
+          ? rawUrl
+          : '';
+      return { ...item, url: safeUrl };
+    });
+  }
+  return clean;
+}
+
 export function validateBackupPayload(rawText) {
   if (!rawText || typeof rawText !== 'string') {
     return { ok: false, error: 'Backup file is empty.' };
@@ -220,7 +264,7 @@ export function validateBackupPayload(rawText) {
     if (Object.prototype.hasOwnProperty.call(parsed.storage, key)) {
       const val = parsed.storage[key];
       if (val && typeof val === 'object') {
-        sanitizedStorage[key] = val;
+        sanitizedStorage[key] = sanitizeBackupEntry(key, val);
         restoredKeys += 1;
       }
     }

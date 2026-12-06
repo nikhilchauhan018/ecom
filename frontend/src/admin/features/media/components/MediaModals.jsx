@@ -4,6 +4,7 @@ import Button from '../../../components/ui/Button';
 import Icon from '../../../components/ui/Icon';
 import MediaThumbnail from './MediaThumbnail';
 import { formatFileSize, formatMediaDate } from '../mediaUtils';
+import { safeAssetSrc } from '../../appearance/appearanceUtils';
 
 export function FolderFormModal({ show, initialName = '', mode = 'create', busy = false, onSubmit, onClose }) {
   const [name, setName] = useState(initialName);
@@ -204,9 +205,9 @@ export function MediaLightboxModal({ item, onClose }) {
       </Modal.Header>
       <Modal.Body>
         <div className="tw-flex tw-max-h-[65vh] tw-min-h-[260px] tw-items-center tw-justify-center tw-overflow-hidden tw-rounded-lg tw-border tw-border-solid tw-border-hair tw-bg-page">
-          {item.type === 'image' && item.url ? (
+          {item.type === 'image' && safeAssetSrc(item.url) ? (
             <img
-              src={item.url}
+              src={safeAssetSrc(item.url)}
               alt={item.alt || item.name}
               className="tw-max-h-[65vh] tw-w-auto tw-max-w-full tw-object-contain"
             />

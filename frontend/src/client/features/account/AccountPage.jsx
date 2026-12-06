@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { AccountHeader } from './components/AccountHeader';
 import { ProfileCard } from './components/ProfileCard';
 import { QuickActions } from './components/QuickActions';
@@ -10,7 +9,6 @@ import { Button } from '../../components/ui/Button';
 import { Dialog } from '../../components/ui/Dialog';
 import { Icon } from '../../components/ui/Icon';
 import { ACCOUNT_SECTIONS } from '../../config/account';
-import { ROUTES } from '../../config/constants';
 import { getAccountOverview } from '../../services/account';
 import { authStore } from '../../stores/authStore';
 import { useResource } from '../../hooks/useResource';
@@ -76,14 +74,6 @@ export function AccountPage() {
             <Icon name="log-out" size={18} />
             {t('account.logout')}
           </button>
-
-          <Link
-            to={ROUTES.ACCOUNT_DELETE}
-            className="touch-target tw-self-center tw-gap-1.5 tw-text-[13px] tw-text-[var(--c-muted)] hover:tw-text-[var(--c-danger)] tw-transition-colors"
-          >
-            <Icon name="trash" size={14} />
-            <span className="tw-underline">{t('account.deleteAccount')}</span>
-          </Link>
         </div>
       </div>
 

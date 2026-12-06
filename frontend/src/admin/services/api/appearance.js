@@ -29,19 +29,27 @@ let memoryStore = null;
 function mergeWithDefaults(parsed) {
   const defaults = clone(initialAppearanceConfig);
   if (!parsed || typeof parsed !== 'object') return defaults;
+  const rawTheme = parsed.theme || {};
+  const rawCode = parsed.customCode || {};
   return {
     ...defaults,
     ...parsed,
     theme: {
       ...defaults.theme,
-      ...(parsed.theme || {}),
+      ...rawTheme,
+      logoUrl: safeAssetSrc(rawTheme.logoUrl ?? defaults.theme.logoUrl),
+      faviconUrl: safeAssetSrc(rawTheme.faviconUrl ?? defaults.theme.faviconUrl),
       colors: {
         ...defaults.theme.colors,
-        ...(parsed.theme?.colors || {}),
+        ...(rawTheme.colors || {}),
       },
       announcement: {
         ...defaults.theme.announcement,
-        ...(parsed.theme?.announcement || {}),
+        ...(rawTheme.announcement || {}),
+        ctaUrl: safeAppearanceUrl(
+          rawTheme.announcement?.ctaUrl ?? defaults.theme.announcement.ctaUrl,
+          '/shop',
+        ),
       },
     },
     menus: {
@@ -54,7 +62,12 @@ function mergeWithDefaults(parsed) {
         : defaults.homepageSections,
     customCode: {
       ...defaults.customCode,
-      ...(parsed.customCode || {}),
+      ...rawCode,
+      css: sanitizeCustomCss(rawCode.css ?? defaults.customCode.css),
+      headerHtml: sanitizeCustomHtml(rawCode.headerHtml ?? defaults.customCode.headerHtml),
+      footerHtml: sanitizeCustomHtml(rawCode.footerHtml ?? defaults.customCode.footerHtml),
+      enableJs: false,
+      footerJs: '',
     },
   };
 }
@@ -271,8 +284,8 @@ export async function updateCustomCode(patch = {}) {
     enableHtml: Boolean(patch.enableHtml ?? store.customCode.enableHtml),
     headerHtml: sanitizeCustomHtml(patch.headerHtml ?? store.customCode.headerHtml),
     footerHtml: sanitizeCustomHtml(patch.footerHtml ?? store.customCode.footerHtml),
-    enableJs: Boolean(patch.enableJs ?? store.customCode.enableJs),
-    footerJs: String(patch.footerJs ?? store.customCode.footerJs).slice(0, 20000),
+    enableJs: false,
+    footerJs: '',
     updatedAt: new Date().toISOString(),
   };
   saveStore(store);

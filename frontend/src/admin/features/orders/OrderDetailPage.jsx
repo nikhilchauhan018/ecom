@@ -66,23 +66,38 @@ export default function OrderDetailPage() {
   const addNote = async (event) => {
     event.preventDefault();
     if (!note.trim()) return;
-    await save(await addOrderNote(id, note.trim()), 'Note added.');
-    setNote('');
+    setActionError('');
+    try {
+      await save(await addOrderNote(id, note.trim()), 'Note added.');
+      setNote('');
+    } catch {
+      setActionError('Unable to add order note.');
+    }
   };
   const submitRefund = async (event) => {
     event.preventDefault();
     const amount = Number(refundAmount);
     if (!amount || amount <= 0 || amount > order.amounts.total) return;
-    await save(await refundOrder(id, { amount, reason: refundReason }), 'Refund recorded.');
-    setRefundOpen(false);
-    setRefundAmount('');
-    setRefundReason('');
+    setActionError('');
+    try {
+      await save(await refundOrder(id, { amount, reason: refundReason }), 'Refund recorded.');
+      setRefundOpen(false);
+      setRefundAmount('');
+      setRefundReason('');
+    } catch (refundError) {
+      setActionError(orderErrorSentence(refundError?.code) || 'Unable to record refund.');
+    }
   };
   const editAddress = (type) => { setAddressType(type); setAddress({ ...order[type] }); };
   const saveAddress = async (event) => {
     event.preventDefault();
-    await save(await updateOrder(id, { [addressType]: address }), 'Address updated.');
-    setAddressType(null);
+    setActionError('');
+    try {
+      await save(await updateOrder(id, { [addressType]: address }), 'Address updated.');
+      setAddressType(null);
+    } catch {
+      setActionError('Unable to update address.');
+    }
   };
   const remove = async () => {
     if (!window.confirm('Delete this order?')) return;

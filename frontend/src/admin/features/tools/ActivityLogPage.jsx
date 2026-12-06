@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import Form from 'react-bootstrap/Form';
 import Breadcrumb from '../../components/ui/Breadcrumb';
 import Button from '../../components/ui/Button';
@@ -9,7 +10,7 @@ import { useResource } from '../../hooks/useResource';
 import { clearActivityLogs, listActivityLogs } from '../../services/api/tools';
 import { buildCsv, downloadTextFile } from './toolsUtils';
 
-const SECTIONS = ['', 'Products', 'Orders', 'Pages', 'Appearance', 'Tools'];
+const SECTIONS = ['', 'Platform', 'Products', 'Orders', 'Pages', 'Appearance', 'Tools'];
 const PAGE_SIZE = 15;
 
 function formatLogTime(iso) {
@@ -25,7 +26,10 @@ function formatLogTime(iso) {
   });
 }
 
-export default function ActivityLogPage() {
+export default function ActivityLogPage({
+  parentBreadcrumb = { label: 'Tools', to: '/ecommerce/tools/import-export' },
+  backLink = null,
+} = {}) {
   const [search, setSearch] = useState('');
   const [section, setSection] = useState('');
   const [page, setPage] = useState(1);
@@ -68,17 +72,24 @@ export default function ActivityLogPage() {
           <Breadcrumb
             items={[
               { label: 'Dashboard', to: '/ecommerce' },
-              { label: 'Tools', to: '/ecommerce/tools/import-export' },
+              parentBreadcrumb,
               { label: 'Activity Log' },
             ]}
           />
           <h1 className="tw-mt-2 tw-text-2xl tw-font-semibold">Activity Log</h1>
           <p className="tw-mt-1 tw-text-sm tw-text-muted">
-            Track recent changes made by your team across products, orders, pages, and tools.
+            Track recent changes made by your team across products, orders, pages, and platform tools.
           </p>
         </div>
 
         <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2">
+          {backLink && (
+            <Link to={backLink.to}>
+              <Button type="button" variant="brandOutline">
+                <Icon name="arrowLeft" size={15} /> {backLink.label}
+              </Button>
+            </Link>
+          )}
           <Button type="button" variant="brandOutline" disabled={rows.length === 0} onClick={handleExport}>
             <Icon name="download" size={15} /> Export CSV
           </Button>

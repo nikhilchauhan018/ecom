@@ -75,11 +75,17 @@ export function validateUploadFile(file) {
   if (Number(file.size) > MAX_UPLOAD_BYTES) {
     return `${file.name}: file exceeds the 10 MB upload limit.`;
   }
+  const lowerName = String(file.name || '').toLowerCase();
+  const lowerMime = String(file.type || '').toLowerCase();
+  if (lowerName.endsWith('.svg') || lowerMime.includes('svg')) {
+    return `${file.name}: SVG uploads are blocked for security. Upload PNG, JPG, WebP, or AVIF instead.`;
+  }
   const type = inferMediaType(file.type, file.name);
   const allowedDoc =
-    /\.(pdf|csv|txt|docx?|xlsx?|json|svg)$/i.test(file.name) ||
-    String(file.type || '').startsWith('application/pdf') ||
-    String(file.type || '').startsWith('text/');
+    /\.(pdf|csv|txt|docx?|xlsx?|json)$/i.test(file.name) ||
+    lowerMime.startsWith('application/pdf') ||
+    lowerMime.startsWith('text/plain') ||
+    lowerMime.startsWith('text/csv');
   if (type === 'document' && !allowedDoc) {
     return `${file.name}: unsupported file type. Upload images, videos, or PDF/CSV documents.`;
   }
@@ -89,10 +95,14 @@ export function validateUploadFile(file) {
 export function validateUrlImport({ url, name }) {
   const errors = {};
   const trimmedUrl = String(url || '').trim();
+  const isSafeRelative = trimmedUrl.startsWith('/') && !trimmedUrl.startsWith('//');
+  const isSafeHttp = /^https?:\/\//i.test(trimmedUrl);
+  const isSafeRasterData = /^data:image\/(png|jpe?g|webp|gif|avif);/i.test(trimmedUrl);
+
   if (!trimmedUrl) {
     errors.url = 'Asset URL is required.';
-  } else if (!/^(https?:\/\/|data:image\/|\/)/i.test(trimmedUrl)) {
-    errors.url = 'Enter a valid http(s) URL or local asset path.';
+  } else if (!isSafeHttp && !isSafeRelative && !isSafeRasterData) {
+    errors.url = 'Enter a valid http(s) URL or local asset path (no protocol-relative or SVG data URLs).';
   }
   if (name && String(name).trim().length > 100) {
     errors.name = 'File name must be 100 characters or fewer.';

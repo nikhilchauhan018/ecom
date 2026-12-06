@@ -56,10 +56,16 @@ export default function ProductCsvImport({ categories, onClose, onImported }) {
     const importRows = validOnly ? rows.filter((_, index) => !invalidRows.has(index)) : rows;
     if (!importRows.length || (!validOnly && errors.length)) return;
     setBusy(true);
-    await importProducts(importRows);
-    setBusy(false);
-    onImported();
-    onClose();
+    setFileError('');
+    try {
+      await importProducts(importRows);
+      onImported();
+      onClose();
+    } catch (importErr) {
+      setFileError(importErr?.message || 'Unable to import products from CSV.');
+    } finally {
+      setBusy(false);
+    }
   };
   return <Card title="Import products" className="tw-mt-5">
     <div className="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-2"><p className="tw-text-muted">CSV only, maximum 5 MB and {PRODUCT_CSV_MAX_ROWS} rows.</p><Button type="button" variant="brandOutline" onClick={downloadTemplate}>Download template</Button></div>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Icon from '../../components/ui/Icon';
@@ -59,11 +59,30 @@ export default function ProductsPage() {
   const toggleSelected = (id) => setSelected((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
   const togglePage = (checked) => setSelected(checked ? products.map((product) => product.id) : []);
   const exportSelected = () => downloadCsv(exportProductsCsv(selected.length ? products.filter((product) => selected.includes(product.id)) : products));
-  const deleteProduct = async (id) => { if (window.confirm('Delete this product?')) { await deleteProductRequest(id); setProducts((current) => current.filter((product) => product.id !== id)); } };
-  const bulkAction = async (action) => { if (!selected.length) return; if (action === 'delete' && window.confirm(`Delete ${selected.length} products?`)) { await Promise.all(selected.map((id) => deleteProductRequest(id))); setProducts((current) => current.filter((product) => !selected.includes(product.id))); } setSelected([]); };
+  const deleteProduct = async (id) => {
+    if (!window.confirm('Delete this product?')) return;
+    try {
+      await deleteProductRequest(id);
+      setProducts((current) => current.filter((product) => product.id !== id));
+    } catch (delError) {
+      setError(delError?.message || 'Unable to delete product.');
+    }
+  };
+  const bulkAction = async (action) => {
+    if (!selected.length) return;
+    if (action === 'delete' && window.confirm(`Delete ${selected.length} products?`)) {
+      try {
+        await Promise.all(selected.map((id) => deleteProductRequest(id)));
+        setProducts((current) => current.filter((product) => !selected.includes(product.id)));
+      } catch (delError) {
+        setError(delError?.message || 'Unable to delete selected products.');
+      }
+    }
+    setSelected([]);
+  };
 
   return <div className="tw-flex tw-flex-col tw-gap-5">
-    <header className="tw-flex tw-flex-wrap tw-items-end tw-justify-between tw-gap-3"><div><div className="tw-text-xs tw-uppercase tw-tracking-[0.12em]"><a href="/ecommerce" className="link-brand">Dashboard</a><span className="tw-mx-2 tw-text-muted">/</span><span className="tw-text-muted">Ecommerce</span><span className="tw-mx-2 tw-text-muted">/</span><span className="tw-text-muted">Products</span></div><h1 className="tw-mt-2 tw-text-2xl tw-font-semibold">Products</h1></div><Button onClick={() => navigate('/ecommerce/products/create')}><Icon name="plus" size={16} /> Create product</Button></header>
+    <header className="tw-flex tw-flex-wrap tw-items-end tw-justify-between tw-gap-3"><div><div className="tw-text-xs tw-uppercase tw-tracking-[0.12em]"><Link to="/ecommerce" className="link-brand">Dashboard</Link><span className="tw-mx-2 tw-text-muted">/</span><span className="tw-text-muted">Ecommerce</span><span className="tw-mx-2 tw-text-muted">/</span><span className="tw-text-muted">Products</span></div><h1 className="tw-mt-2 tw-text-2xl tw-font-semibold">Products</h1></div><Button onClick={() => navigate('/ecommerce/products/create')}><Icon name="plus" size={16} /> Create product</Button></header>
     <Card>
       <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2"><Button variant="brandOutline" disabled={!selected.length} onClick={() => bulkAction('delete')}>Bulk actions {selected.length ? `(${selected.length})` : ''}</Button><Button variant="brandOutline" onClick={() => setShowFilters((value) => !value)}><Icon name="filter" size={16} /> Filters</Button><div className="tw-relative tw-min-w-[220px] tw-flex-1 md:tw-max-w-[360px]"><label htmlFor="product-search" className="visually-hidden">Search products</label><input id="product-search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search products..." className="form-control tw-h-11 tw-pr-10" /><Icon name="search" size={17} className="tw-absolute tw-right-3 tw-top-3 tw-text-muted" /></div><div className="tw-flex tw-flex-1 tw-justify-end tw-gap-2"><Button variant="brandOutline" onClick={() => setShowImport((value) => !value)}>Import CSV</Button><Button variant="brandOutline" onClick={exportSelected}><Icon name="download" size={16} /> Export CSV</Button><Button variant="brandOutline" aria-label="Reload products" onClick={load} disabled={loading}><Icon name="refresh" size={17} className={loading ? 'tw-animate-spin' : ''} /></Button></div></div>
       {showImport && <ProductCsvImport categories={categories} onClose={() => setShowImport(false)} onImported={load} />}

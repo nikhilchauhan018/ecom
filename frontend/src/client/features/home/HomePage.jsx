@@ -23,18 +23,31 @@ export function HomePage() {
   useEffect(() => {
     let active = true;
 
-    getHomeCriticalData().then((data) => {
-      if (active) {
-        setCriticalData(data);
-      }
-    });
+    getHomeCriticalData()
+      .then((data) => {
+        if (active) {
+          setCriticalData(data);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setCriticalData({});
+        }
+      });
 
-    getNewArrivals(100).then((items) => {
-      if (active) {
-        setProducts(items);
-        setLoadingProducts(false);
-      }
-    });
+    getNewArrivals(100)
+      .then((items) => {
+        if (active) {
+          setProducts(Array.isArray(items) ? items : []);
+          setLoadingProducts(false);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setProducts([]);
+          setLoadingProducts(false);
+        }
+      });
 
     return () => {
       active = false;

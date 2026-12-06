@@ -7,14 +7,13 @@ import {
 const STYLE_TAG_ID = 'storefront-custom-css';
 
 /**
- * Applies storefront-only runtime side effects (Custom CSS, Favicon, opt-in Custom JS).
- * Automatically cleans up styles when navigating away from the Storefront to Admin Ops.
+ * Applies storefront-only runtime side effects (scoped Custom CSS and dynamic Favicon).
+ * Arbitrary client-side JS execution is intentionally blocked for storefront security;
+ * analytics tags should be configured via Settings → Website Tracking.
  */
 export function StorefrontAppearanceEffects({ theme, customCode }) {
   const enableCss = Boolean(customCode?.enableCss);
   const cssText = customCode?.css || '';
-  const enableJs = Boolean(customCode?.enableJs);
-  const jsText = customCode?.footerJs || '';
   const faviconUrl = safeAssetSrc(theme?.faviconUrl);
 
   // Scoped Custom CSS injection
@@ -55,18 +54,6 @@ export function StorefrontAppearanceEffects({ theme, customCode }) {
       if (previousHref && link) link.href = previousHref;
     };
   }, [faviconUrl]);
-
-  // Opt-in Storefront Custom JS runner (strictly guarded)
-  useEffect(() => {
-    if (!enableJs || !jsText.trim()) return undefined;
-    try {
-      const runner = new Function(jsText);
-      runner();
-    } catch {
-      // Safeguard: never let custom script errors break the storefront
-    }
-    return undefined;
-  }, [enableJs, jsText]);
 
   return null;
 }

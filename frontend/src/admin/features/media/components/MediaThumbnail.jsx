@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import Icon from '../../../components/ui/Icon';
+import { safeAssetSrc } from '../../appearance/appearanceUtils';
 
 export default function MediaThumbnail({ item, className = '', iconSize = 26 }) {
   const [errored, setErrored] = useState(false);
+  const safeSrc = safeAssetSrc(item?.url);
 
-  if (item.type === 'image' && item.url && !errored) {
+  if (item?.type === 'image' && safeSrc && !errored) {
     return (
       <img
-        src={item.url}
+        src={safeSrc}
         alt={item.alt || item.name}
         loading="lazy"
         onError={() => setErrored(true)}

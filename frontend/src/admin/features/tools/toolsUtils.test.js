@@ -58,3 +58,22 @@ test('validateBackupPayload only accepts allowlisted keys and rejects invalid JS
   assert.equal(valid.restoredKeys, 1);
   assert.equal(Object.keys(valid.data.storage).includes('malicious_unknown_key'), false);
 });
+
+test('validateBackupPayload strips prototype-pollution keys, secrets, custom JS, and unsafe media URLs', () => {
+  const raw =
+    '{"app":"ecom-store-backup","version":1,"createdAt":"2026-09-29T10:00:00.000Z","storage":{' +
+    '"ecom_appearance_config_v1":{"__proto__":{"polluted":true},"customCode":{"enableJs":true,"footerJs":"alert(1)","headerHtml":"<svg/onload=alert(1)><b>Hi</b>"}},' +
+    '"ecom_store_settings_v1":{"email":{"smtpHost":"smtp.example.com","smtpPassword":"secret-password"}},' +
+    '"ecom_media_library_v1":{"items":[{"id":"1","url":"javascript:alert(1)"},{"id":"2","url":"https://cdn.example.com/a.webp"}]}' +
+    '}}';
+
+  const result = validateBackupPayload(raw);
+  assert.equal(result.ok, true);
+  assert.equal(({}).polluted, undefined);
+  assert.equal(result.data.storage.ecom_appearance_config_v1.customCode.enableJs, false);
+  assert.equal(result.data.storage.ecom_appearance_config_v1.customCode.footerJs, '');
+  assert.equal('smtpPassword' in result.data.storage.ecom_store_settings_v1.email, false);
+  assert.equal(result.data.storage.ecom_media_library_v1.items[0].url, '');
+  assert.equal(result.data.storage.ecom_media_library_v1.items[1].url, 'https://cdn.example.com/a.webp');
+});
+

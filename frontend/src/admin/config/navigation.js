@@ -87,4 +87,5 @@ export const navItems = [
     ],
   },
   { label: 'Settings', icon: 'cog', to: '/ecommerce/settings' },
+  { label: 'Platform Administration', icon: 'shield', to: '/ecommerce/platform' },
 ];

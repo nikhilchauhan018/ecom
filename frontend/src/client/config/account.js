@@ -30,6 +30,7 @@ export const ACCOUNT_SECTIONS = [
       { id: 'addresses', labelKey: 'account.menu.addresses', to: ROUTES.ACCOUNT_ADDRESSES, icon: 'map-pin' },
       { id: 'notifications', labelKey: 'account.menu.notifications', to: ROUTES.ACCOUNT_NOTIFICATIONS, icon: 'bell' },
       { id: 'security', labelKey: 'account.menu.security', to: ROUTES.ACCOUNT_SECURITY, icon: 'lock' },
+      { id: 'delete', labelKey: 'account.deleteAccount', to: ROUTES.ACCOUNT_DELETE, icon: 'trash', danger: true },
     ],
   },
   {

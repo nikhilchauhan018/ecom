@@ -61,7 +61,10 @@ export function AddressForm({ initial = EMPTY_ADDRESS, lockDefault = false, onSu
     event.preventDefault();
     if (busy) return;
 
-    const result = validateAddress(values);
+    const allowedCountries = dynamicCountries
+      .map((c) => String(c.code || '').trim().toUpperCase())
+      .filter(Boolean);
+    const result = validateAddress(values, { allowedCountries });
     if (!result.valid) {
       setErrors(translateFieldErrors(t, result.errors));
       return;

@@ -161,39 +161,194 @@ export function safeAppearanceUrl(raw, fallback = '/') {
 export function safeAssetSrc(raw) {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return '';
-  if (trimmed.startsWith('data:image/')) return trimmed;
+  if (/^data:image\/(png|jpe?g|webp|gif|avif|svg\+xml);/i.test(trimmed)) return trimmed;
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   return '';
 }
 
 /**
- * Strips closing </style> tags so user CSS stays safely confined to its style element.
+ * Safe URL for clickable links/downloads (<a href>): blocks javascript:, vbscript:,
+ * protocol-relative // links, and inline SVG data URIs that can execute scripts if navigated to.
+ */
+export function safeLinkHref(raw, fallback = '') {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return fallback;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  if (trimmed.startsWith('#')) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^blob:/i.test(trimmed)) return trimmed;
+  if (/^data:image\/(png|jpe?g|webp|gif|avif);/i.test(trimmed)) return trimmed;
+  return fallback;
+}
+
+/**
+ * Strips closing </style> tags and dangerous @import/expression constructs so user CSS stays confined.
  */
 export function sanitizeCustomCss(raw) {
   return String(raw || '')
     .replace(/<\/style/gi, '/* blocked */')
+    .replace(/@import\s+url\s*\([^)]*\)\s*;?/gi, '/* blocked import */')
+    .replace(/expression\s*\(/gi, '/* blocked */(')
     .slice(0, 25000);
 }
 
-/**
- * Sanitizes Custom HTML for storefront banner/footer slots:
- * removes executable elements (<script>, <iframe>, <object>, <embed>, <form>, <base>, <meta>),
- * inline on* event handlers, and javascript:/vbscript: URLs.
- */
-export function sanitizeCustomHtml(raw) {
-  let html = String(raw || '').slice(0, 20000);
-  // Remove dangerous paired & self-closing tags
-  html = html.replace(/<\s*(script|iframe|object|embed|style|link|meta|base|form)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '');
-  html = html.replace(/<\s*(script|iframe|object|embed|style|link|meta|base|form)[^>]*\/?>/gi, '');
-  // Remove inline event handler attributes and srcdoc
-  html = html.replace(/\s+(?:on[a-z]+|srcdoc)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-  // Neutralize javascript: / vbscript: / data:text/html URIs inside href/src (quoted or unquoted)
+const ALLOWED_HTML_TAGS = new Set([
+  'div',
+  'span',
+  'p',
+  'a',
+  'strong',
+  'em',
+  'b',
+  'i',
+  'u',
+  'small',
+  'br',
+  'hr',
+  'ul',
+  'ol',
+  'li',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'img',
+  'section',
+  'header',
+  'footer',
+  'nav',
+]);
+
+const ALLOWED_HTML_ATTRS = new Set([
+  'class',
+  'title',
+  'alt',
+  'width',
+  'height',
+  'target',
+  'rel',
+  'href',
+  'src',
+  'aria-label',
+]);
+
+function sanitizeHtmlWithDomParser(input) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(`<div>${input}</div>`, 'text/html');
+  const root = doc.body.firstElementChild;
+  if (!root) return '';
+
+  const walk = (node) => {
+    const children = Array.from(node.childNodes);
+    for (const child of children) {
+      if (child.nodeType === 1) {
+        const tag = child.tagName.toLowerCase();
+        if (!ALLOWED_HTML_TAGS.has(tag)) {
+          child.remove();
+          continue;
+        }
+        const attrs = Array.from(child.attributes);
+        for (const attr of attrs) {
+          const name = attr.name.toLowerCase();
+          if (!ALLOWED_HTML_ATTRS.has(name) || name.startsWith('on')) {
+            child.removeAttribute(attr.name);
+            continue;
+          }
+          if (name === 'href') {
+            const safe = safeAppearanceUrl(attr.value, '#');
+            child.setAttribute('href', safe);
+          } else if (name === 'src') {
+            const safe = safeAssetSrc(attr.value);
+            if (!safe || /^data:image\/svg\+xml/i.test(safe)) {
+              child.removeAttribute('src');
+            } else {
+              child.setAttribute('src', safe);
+            }
+          } else if (name === 'target') {
+            if (attr.value === '_blank') {
+              child.setAttribute('target', '_blank');
+              child.setAttribute('rel', 'noopener noreferrer');
+            } else {
+              child.removeAttribute('target');
+            }
+          }
+        }
+        walk(child);
+      } else if (child.nodeType === 8) {
+        child.remove();
+      }
+    }
+  };
+
+  walk(root);
+  return root.innerHTML.trim();
+}
+
+function sanitizeHtmlFallback(input) {
+  let html = input;
+  let previous = '';
+  // Repeat until stable so nested tags like <scr<script></script>ipt> cannot reassemble
+  for (let pass = 0; pass < 6 && html !== previous; pass += 1) {
+    previous = html;
+    html = html.replace(
+      /<\s*(script|iframe|object|embed|style|link|meta|base|form|svg|math|template|noscript|textarea)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi,
+      '',
+    );
+    html = html.replace(
+      /<\s*\/?\s*(script|iframe|object|embed|style|link|meta|base|form|svg|math|template|noscript|textarea)[^>]*\/?>/gi,
+      '',
+    );
+    // Remove event handlers even when separated by `/` instead of space (e.g. <img/onerror=...>)
+    html = html.replace(
+      /([\s/]+)(?:on[a-z]+|srcdoc|style|formaction|xlink:href)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,
+      ' ',
+    );
+  }
+  // Decode basic numeric entities inside href/src checks and neutralize dangerous schemes
   html = html.replace(
-    /(href|src)\s*=\s*(?:(['"])\s*(?:javascript|vbscript|data:text\/html):[^'"]*\2|(?:javascript|vbscript|data:text\/html):[^\s>]+)/gi,
-    '$1="#"',
+    /(href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,
+    (_, attr, dq, sq, bare) => {
+      const rawVal = dq ?? sq ?? bare ?? '';
+      const decoded = Array.from(
+        rawVal
+          .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+          .replace(/&#(\d+);?/g, (_, dec) => String.fromCharCode(parseInt(dec, 10))),
+      )
+        .filter((ch) => ch.charCodeAt(0) > 0x20)
+        .join('');
+      if (/^(javascript|vbscript|data):/i.test(decoded)) {
+        return `${attr}="#"`;
+      }
+      if (attr.toLowerCase() === 'href') {
+        return `href="${safeAppearanceUrl(rawVal, '#').replace(/"/g, '&quot;')}"`;
+      }
+      const safeSrc = safeAssetSrc(rawVal);
+      return safeSrc && !/^data:image\/svg\+xml/i.test(safeSrc)
+        ? `src="${safeSrc.replace(/"/g, '&quot;')}"`
+        : 'src=""';
+    },
   );
   return html.trim();
+}
+
+/**
+ * Sanitizes Custom HTML for storefront banner/footer slots using a strict allowlist
+ * (DOMParser in browser + iterative hardened fallback in Node/non-DOM environments).
+ */
+export function sanitizeCustomHtml(raw) {
+  const bounded = String(raw || '').slice(0, 20000);
+  if (!bounded.trim()) return '';
+  if (typeof DOMParser !== 'undefined') {
+    try {
+      return sanitizeHtmlWithDomParser(bounded);
+    } catch {
+      return sanitizeHtmlFallback(bounded);
+    }
+  }
+  return sanitizeHtmlFallback(bounded);
 }
 
 export function validateThemeSettings(theme = {}) {

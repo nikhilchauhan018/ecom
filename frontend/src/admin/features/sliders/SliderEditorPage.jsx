@@ -25,6 +25,7 @@ import {
 import SliderLivePreview from './components/SliderLivePreview';
 import SlideFormModal from './components/SlideFormModal';
 import ConfirmSliderModal from './components/ConfirmSliderModal';
+import { safeAssetSrc } from '../appearance/appearanceUtils';
 
 const EMPTY_SLIDER = {
   name: '',
@@ -263,8 +264,8 @@ export default function SliderEditorPage() {
                         className="tw-flex tw-h-14 tw-w-24 tw-shrink-0 tw-items-center tw-justify-center tw-overflow-hidden tw-rounded-lg tw-border tw-border-solid tw-border-hair"
                         style={{ backgroundColor: slide.backdropColor }}
                       >
-                        {slide.imageUrl ? (
-                          <img src={slide.imageUrl} alt={slide.imageAlt || slide.title} className="tw-h-full tw-w-full tw-object-cover" />
+                        {safeAssetSrc(slide.imageUrl) ? (
+                          <img src={safeAssetSrc(slide.imageUrl)} alt={slide.imageAlt || slide.title} className="tw-h-full tw-w-full tw-object-cover" />
                         ) : (
                           <Icon name="image" size={18} className="tw-text-[#17181a]/60" />
                         )}

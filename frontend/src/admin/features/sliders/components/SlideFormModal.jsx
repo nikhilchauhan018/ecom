@@ -9,6 +9,7 @@ import {
   validateSlideForm,
 } from '../sliderUtils';
 import MediaPickerModal from '../../media/components/MediaPickerModal';
+import { safeAssetSrc } from '../../appearance/appearanceUtils';
 
 function buildInitialSlide(slide) {
   if (!slide) {
@@ -46,9 +47,23 @@ function SlideImageField({ label, hint, value, onChange, onSelectAsset }) {
   const [showUrl, setShowUrl] = useState(false);
   const [showMedia, setShowMedia] = useState(false);
 
+  const [uploadError, setUploadError] = useState('');
+  const safePreview = safeAssetSrc(value);
+
   const handleFile = (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    setUploadError('');
+    const lowerName = String(file.name || '').toLowerCase();
+    const lowerType = String(file.type || '').toLowerCase();
+    if (!lowerType.startsWith('image/') || lowerType.includes('svg') || lowerName.endsWith('.svg')) {
+      setUploadError('Upload a PNG, JPG, WebP, or AVIF image (SVG is blocked for security).');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setUploadError('Image exceeds the 5 MB upload limit.');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') onChange(reader.result);
@@ -60,10 +75,11 @@ function SlideImageField({ label, hint, value, onChange, onSelectAsset }) {
     <div className="tw-rounded-lg tw-border tw-border-solid tw-border-hair tw-bg-page tw-p-3">
       <div className="tw-text-sm tw-font-medium">{label}</div>
       <div className="tw-text-xs tw-text-muted">{hint}</div>
+      {uploadError && <div role="alert" className="tw-mt-1.5 tw-text-xs tw-text-[var(--c-danger-ink)]">{uploadError}</div>}
       <div className="tw-mt-2.5 tw-flex tw-items-center tw-gap-3">
         <div className="tw-flex tw-h-14 tw-w-20 tw-shrink-0 tw-items-center tw-justify-center tw-overflow-hidden tw-rounded tw-border tw-border-solid tw-border-field tw-bg-card">
-          {value ? (
-            <img src={value} alt={label} className="tw-h-full tw-w-full tw-object-cover" />
+          {safePreview ? (
+            <img src={safePreview} alt={label} className="tw-h-full tw-w-full tw-object-cover" />
           ) : (
             <Icon name="image" size={20} className="tw-text-muted" />
           )}

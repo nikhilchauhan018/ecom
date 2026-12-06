@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import Card from '../../components/ui/Card';
 import { formatMoney } from '../../utils/formatMoney';
 import {
@@ -237,16 +237,100 @@ export default function ProductInventoryPage() {
   }, []);
 
   const setQuery = (key, value) => setParams((current) => { if (value) current.set(key, value); else current.delete(key); return current; });
-  const openAdjustment = async (row) => { setAdjusting(row); setAdjustment(DEFAULT_ADJUSTMENT); setMovements(await getStockMovements(row.id)); };
-  const saveAdjustment = async (event) => { event.preventDefault(); const result = await adjustStock(adjusting.id, adjustment.mode === 'delta' ? { delta: adjustment.value, reason: adjustment.reason, note: adjustment.note } : { set: adjustment.value, reason: adjustment.reason, note: adjustment.note }); if (!result.updated) { setError(result.error); return; } setAdjusting(null); await refresh(); };
-  const applyBulkThreshold = async () => { if (!selected.length || bulkThreshold === '') return; await bulkUpdateInventory(selected.map((variantId) => ({ variantId, threshold: bulkThreshold }))); setBulkThreshold(''); await refresh(); };
-  const handleImport = async (event) => { const file = event.target.files?.[0]; if (!file) return; const parsed = parseInventoryCsv(await file.text()); const validIds = await getInventoryVariantIds(); const errors = validateInventoryImport(parsed, new Set(validIds)); setImportErrors(errors); setImportRows(errors.length ? [] : parsed); setImportMessage(''); };
-  const applyImport = async () => { const result = await importInventory(importRows); setImportRows([]); setImportMessage(`Imported ${result.updated} row(s).${result.skipped ? ` Skipped ${result.skipped} unknown variant(s).` : ''}`); await refresh(); };
-  const saveSettings = async (event) => { event.preventDefault(); const next = await updateInventorySettings(settings); setSettings(next); await refresh(); };
+  const openAdjustment = async (row) => {
+    try {
+      setError('');
+      setAdjusting(row);
+      setAdjustment(DEFAULT_ADJUSTMENT);
+      setMovements(await getStockMovements(row.id));
+    } catch (err) {
+      setError(err?.message || 'Unable to load stock movement history.');
+    }
+  };
+
+  const saveAdjustment = async (event) => {
+    event.preventDefault();
+    try {
+      setError('');
+      const result = await adjustStock(
+        adjusting.id,
+        adjustment.mode === 'delta'
+          ? { delta: adjustment.value, reason: adjustment.reason, note: adjustment.note }
+          : { set: adjustment.value, reason: adjustment.reason, note: adjustment.note },
+      );
+      if (!result.updated) {
+        setError(result.error);
+        return;
+      }
+      setAdjusting(null);
+      await refresh();
+    } catch (err) {
+      setError(err?.message || 'Unable to save stock adjustment.');
+    }
+  };
+
+  const applyBulkThreshold = async () => {
+    if (!selected.length || bulkThreshold === '') return;
+    try {
+      setError('');
+      await bulkUpdateInventory(selected.map((variantId) => ({ variantId, threshold: bulkThreshold })));
+      setBulkThreshold('');
+      await refresh();
+    } catch (err) {
+      setError(err?.message || 'Unable to update stock thresholds.');
+    }
+  };
+
+  const handleImport = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setImportErrors([{ row: 0, column: 'file', message: 'CSV file must be 5 MB or smaller.' }]);
+      setImportRows([]);
+      setImportMessage('');
+      return;
+    }
+    try {
+      setError('');
+      const parsed = parseInventoryCsv(await file.text());
+      const validIds = await getInventoryVariantIds();
+      const errors = validateInventoryImport(parsed, new Set(validIds));
+      setImportErrors(errors);
+      setImportRows(errors.length ? [] : parsed);
+      setImportMessage('');
+    } catch (err) {
+      setError(err?.message || 'Unable to read inventory CSV file.');
+    }
+  };
+
+  const applyImport = async () => {
+    try {
+      setError('');
+      const result = await importInventory(importRows);
+      setImportRows([]);
+      setImportMessage(`Imported ${result.updated} row(s).${result.skipped ? ` Skipped ${result.skipped} unknown variant(s).` : ''}`);
+      await refresh();
+    } catch (err) {
+      setError(err?.message || 'Unable to apply inventory import.');
+    }
+  };
+
+  const saveSettings = async (event) => {
+    event.preventDefault();
+    try {
+      setError('');
+      const next = await updateInventorySettings(settings);
+      setSettings(next);
+      await refresh();
+    } catch (err) {
+      setError(err?.message || 'Unable to save inventory settings.');
+    }
+  };
 
   return (
     <div className="tw-flex tw-flex-col tw-gap-5">
-      <header><div className="tw-text-xs tw-uppercase tw-tracking-[0.12em]"><a href="/" className="link-brand">Dashboard</a><span className="tw-mx-2 tw-text-muted">/</span><span className="tw-text-muted">Ecommerce</span></div><h1 className="tw-mt-2 tw-text-2xl tw-font-semibold">Product inventory</h1></header>
+      <header><div className="tw-text-xs tw-uppercase tw-tracking-[0.12em]"><Link to="/ecommerce" className="link-brand">Dashboard</Link><span className="tw-mx-2 tw-text-muted">/</span><span className="tw-text-muted">Ecommerce</span></div><h1 className="tw-mt-2 tw-text-2xl tw-font-semibold">Product inventory</h1></header>
       <SummaryCards summary={summary} />
       <Card>
         <InventoryFilters search={search} status={status} category={category} categories={categories} onQueryChange={setQuery} onExport={() => downloadCsv(rows)} onImport={handleImport} hasRows={rows.length > 0} />

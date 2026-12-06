@@ -1,6 +1,7 @@
 import React from 'react';
 import { getImageUrl, buildSrcSet } from '../../utils/image';
 import { cn } from '../../utils/cn';
+import { safeAssetSrc } from '../../../admin/features/appearance/appearanceUtils';
 
 /**
  * Responsive Image component with tinted placeholder support and zero layout shift.
@@ -27,7 +28,10 @@ export function Image({
   sizes = '100vw',
   placeholderText,
 }) {
-  if (!src) {
+  const checkedSrc = safeAssetSrc(src);
+  const safeSrc = checkedSrc && !/^data:image\/svg\+xml/i.test(checkedSrc) ? checkedSrc : '';
+
+  if (!safeSrc) {
     return (
       <div
         className={cn(
@@ -51,8 +55,8 @@ export function Image({
     );
   }
 
-  const optimizedSrc = getImageUrl(src);
-  const srcSet = buildSrcSet(src);
+  const optimizedSrc = getImageUrl(safeSrc);
+  const srcSet = buildSrcSet(safeSrc);
 
   return (
     <img

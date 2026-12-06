@@ -21,7 +21,6 @@ export const DEFAULT_SETTINGS = {
     smtpPort: 587,
     smtpEncryption: 'tls',
     smtpUser: '',
-    smtpPassword: '',
     sendOrderConfirmation: true,
     sendShippingUpdate: true,
     sendOrderCancelled: true,
@@ -183,13 +182,23 @@ function mergeDefaults(raw) {
   return base;
 }
 
+function stripSecrets(settingsObj) {
+  if (!settingsObj || typeof settingsObj !== 'object') return settingsObj;
+  const cleaned = clone(settingsObj);
+  if (cleaned.email && typeof cleaned.email === 'object') {
+    delete cleaned.email.smtpPassword;
+    delete cleaned.email.password;
+  }
+  return cleaned;
+}
+
 function loadStore() {
   if (storeCache) return storeCache;
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
       if (raw) {
-        storeCache = mergeDefaults(JSON.parse(raw));
+        storeCache = stripSecrets(mergeDefaults(JSON.parse(raw)));
         return storeCache;
       }
     } catch {
@@ -201,11 +210,12 @@ function loadStore() {
 }
 
 function saveStore(next) {
-  next.updatedAt = new Date().toISOString();
-  storeCache = next;
+  const safeNext = stripSecrets(next);
+  safeNext.updatedAt = new Date().toISOString();
+  storeCache = safeNext;
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
-      window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+      window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(safeNext));
     } catch {
       // Ignore storage quota errors
     }

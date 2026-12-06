@@ -14,6 +14,7 @@ import {
 import {
   FONT_PRESETS,
   RADIUS_PRESETS,
+  safeAssetSrc,
   THEME_PRESETS,
   validateThemeSettings,
 } from './appearanceUtils';
@@ -194,8 +195,8 @@ function ThemeForm({ initialTheme, onSaved }) {
                 <div className="tw-text-sm tw-font-medium">Store logo</div>
                 <div className="tw-mt-3 tw-flex tw-items-center tw-gap-3">
                   <div className="tw-flex tw-h-12 tw-w-16 tw-shrink-0 tw-items-center tw-justify-center tw-overflow-hidden tw-rounded-md tw-border tw-border-solid tw-border-field tw-bg-card tw-p-1">
-                    {form.logoUrl ? (
-                      <img src={form.logoUrl} alt={form.logoAlt || form.storeName} className="tw-h-full tw-w-full tw-object-contain" />
+                    {safeAssetSrc(form.logoUrl) ? (
+                      <img src={safeAssetSrc(form.logoUrl)} alt={form.logoAlt || form.storeName} className="tw-h-full tw-w-full tw-object-contain" />
                     ) : (
                       <Icon name="image" size={18} className="tw-text-muted" />
                     )}
@@ -225,8 +226,8 @@ function ThemeForm({ initialTheme, onSaved }) {
                 <div className="tw-text-sm tw-font-medium">Favicon</div>
                 <div className="tw-mt-3 tw-flex tw-items-center tw-gap-3">
                   <div className="tw-flex tw-h-12 tw-w-12 tw-shrink-0 tw-items-center tw-justify-center tw-overflow-hidden tw-rounded-md tw-border tw-border-solid tw-border-field tw-bg-card">
-                    {form.faviconUrl ? (
-                      <img src={form.faviconUrl} alt="Favicon" className="tw-h-7 tw-w-7 tw-object-contain" />
+                    {safeAssetSrc(form.faviconUrl) ? (
+                      <img src={safeAssetSrc(form.faviconUrl)} alt="Favicon" className="tw-h-7 tw-w-7 tw-object-contain" />
                     ) : (
                       <Icon name="globe" size={18} className="tw-text-muted" />
                     )}

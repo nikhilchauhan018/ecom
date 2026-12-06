@@ -134,9 +134,12 @@ export function validateProfile(input = {}) {
 }
 
 /** @returns {{ values: object, errors: Record<string,string>, valid: boolean }} */
-export function validateAddress(input = {}) {
+export function validateAddress(input = {}, { allowedCountries = COUNTRY_CODES } = {}) {
+  const validCountries = Array.isArray(allowedCountries) && allowedCountries.length
+    ? allowedCountries
+    : COUNTRY_CODES;
   const rawCountry = String(input.country || '').trim().toUpperCase();
-  const country = COUNTRY_CODES.includes(rawCountry) || /^[A-Z]{2}$/.test(rawCountry) ? rawCountry : '';
+  const country = validCountries.includes(rawCountry) ? rawCountry : '';
   const label = ADDRESS_LABELS.includes(input.label) ? input.label : '';
 
   const result = collect({

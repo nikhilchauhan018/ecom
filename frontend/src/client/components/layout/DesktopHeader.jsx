@@ -1,5 +1,5 @@
-import React from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { Icon } from '../ui/Icon';
 import { useSettings } from '../../hooks/useSettings';
 import { useAppearance } from '../../hooks/useAppearance';
@@ -7,7 +7,7 @@ import { useCartCount } from '../../hooks/useCartCount';
 import { useWishlist } from '../../hooks/useWishlist';
 import { useT } from '../../hooks/useT';
 import { cn } from '../../utils/cn';
-import { safeAppearanceUrl } from '../../../admin/features/appearance/appearanceUtils';
+import { safeAppearanceUrl, safeAssetSrc } from '../../../admin/features/appearance/appearanceUtils';
 
 /**
  * Sticky Desktop Navigation Header (visible on lg: breakpoints and above).
@@ -18,9 +18,12 @@ export function DesktopHeader() {
   const cartCount = useCartCount();
   const { count: wishlistCount } = useWishlist();
   const { t } = useT();
+  const navigate = useNavigate();
+  const [query, setQuery] = useState('');
 
   const storeName = appearance.theme?.storeName || settings.storeName;
-  const logoSrc = appearance.theme?.logoUrl || settings.logo?.src || '';
+  const rawLogoSrc = appearance.theme?.logoUrl || settings.logo?.src || '';
+  const logoSrc = safeAssetSrc(rawLogoSrc);
   const logoAlt = appearance.theme?.logoAlt || settings.logo?.alt || storeName;
   const stickyHeader = appearance.theme?.stickyHeader !== false;
   const showSearch = appearance.theme?.showHeaderSearch !== false;
@@ -111,13 +114,18 @@ export function DesktopHeader() {
           {showSearch && (
             <form
               role="search"
-              method="get"
-              action="/search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const trimmed = query.trim();
+                navigate(trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : '/search');
+              }}
               className="tw-relative tw-w-56"
             >
               <input
                 type="search"
                 name="q"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
                 placeholder={t('search.placeholder', { storeName })}
                 className="tw-w-full tw-bg-[var(--c-card)] tw-border tw-border-[var(--c-hair)] tw-rounded-full tw-py-2 tw-pl-9 tw-pr-4 tw-text-xs tw-text-ink placeholder:tw-text-muted focus:tw-outline-none focus:tw-border-[var(--brand)] tw-transition-colors"
               />
