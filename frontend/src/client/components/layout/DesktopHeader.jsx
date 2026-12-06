@@ -2,93 +2,130 @@ import React from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { Icon } from '../ui/Icon';
 import { useSettings } from '../../hooks/useSettings';
+import { useAppearance } from '../../hooks/useAppearance';
 import { useCartCount } from '../../hooks/useCartCount';
 import { useWishlist } from '../../hooks/useWishlist';
 import { useT } from '../../hooks/useT';
 import { cn } from '../../utils/cn';
+import { safeAppearanceUrl } from '../../../admin/features/appearance/appearanceUtils';
 
 /**
  * Sticky Desktop Navigation Header (visible on lg: breakpoints and above).
  */
 export function DesktopHeader() {
   const settings = useSettings();
+  const appearance = useAppearance();
   const cartCount = useCartCount();
   const { count: wishlistCount } = useWishlist();
   const { t } = useT();
 
-  const navLinks = [
-    { to: '/', label: t('nav.home'), end: true },
-    { to: '/shop', label: t('nav.shop') },
-    { to: '/categories', label: t('nav.categories') },
-    { to: '/seasons', label: t('nav.seasons') },
-    { to: '/categories/sale', label: t('nav.sale') },
-  ];
+  const storeName = appearance.theme?.storeName || settings.storeName;
+  const logoSrc = appearance.theme?.logoUrl || settings.logo?.src || '';
+  const logoAlt = appearance.theme?.logoAlt || settings.logo?.alt || storeName;
+  const stickyHeader = appearance.theme?.stickyHeader !== false;
+  const showSearch = appearance.theme?.showHeaderSearch !== false;
+
+  const configuredLinks = (appearance.menus?.header || []).filter((item) => item.enabled !== false);
+  const navLinks = configuredLinks.length
+    ? configuredLinks.map((item) => ({
+        id: item.id,
+        to: safeAppearanceUrl(item.url, '/'),
+        label: item.label,
+        end: item.url === '/',
+        openInNewTab: Boolean(item.openInNewTab),
+      }))
+    : [
+        { id: 'home', to: '/', label: t('nav.home'), end: true },
+        { id: 'shop', to: '/shop', label: t('nav.shop') },
+        { id: 'categories', to: '/categories', label: t('nav.categories') },
+        { id: 'seasons', to: '/seasons', label: t('nav.seasons') },
+        { id: 'sale', to: '/categories/sale', label: t('nav.sale') },
+      ];
 
   return (
-    <header className="tw-hidden lg:tw-block tw-sticky tw-top-0 tw-z-40 tw-bg-white/95 tw-backdrop-blur-md tw-border-b tw-border-[var(--c-hair)] tw-transition-colors">
+    <header
+      className={cn(
+        'tw-hidden lg:tw-block tw-z-40 tw-bg-[var(--c-page)]/95 tw-backdrop-blur-md tw-border-b tw-border-[var(--c-hair)] tw-transition-colors',
+        stickyHeader && 'tw-sticky tw-top-0',
+      )}
+    >
       <div className="tw-max-w-7xl tw-mx-auto tw-px-8 tw-h-20 tw-flex tw-items-center tw-justify-between tw-gap-8">
         {/* Brand Identity */}
         <Link
           to="/"
           className="tw-flex tw-items-center tw-gap-3 focus:tw-outline-none"
-          aria-label={t('home.hero.logoAria', { storeName: settings.storeName })}
+          aria-label={t('home.hero.logoAria', { storeName })}
         >
-          {settings.logo?.src ? (
+          {logoSrc ? (
             <img
-              src={settings.logo.src}
-              alt={settings.logo.alt || settings.storeName}
+              src={logoSrc}
+              alt={logoAlt}
               className="tw-h-8 tw-w-auto tw-object-contain"
             />
           ) : (
             <div className="tw-w-9 tw-h-9 tw-rounded-full tw-bg-[var(--brand)] tw-text-[var(--brand-contrast)] tw-flex tw-items-center tw-justify-center tw-font-bold tw-text-sm">
-              {settings.storeName ? settings.storeName.charAt(0) : 'A'}
+              {storeName ? storeName.charAt(0).toUpperCase() : 'A'}
             </div>
           )}
           <span className="tw-font-bold tw-text-lg tw-tracking-tight tw-text-ink">
-            {settings.storeName}
+            {storeName}
           </span>
         </Link>
 
         {/* Navigation Links */}
         <nav aria-label="Desktop Primary" className="tw-flex tw-items-center tw-gap-6">
-          {navLinks.map((link) => (
-            <NavLink
-              key={link.to}
-              to={link.to}
-              end={link.end}
-              className={({ isActive }) =>
-                cn(
-                  'tw-text-sm tw-font-medium tw-transition-colors tw-py-2 tw-relative hover:tw-text-[var(--brand)]',
-                  isActive
-                    ? 'tw-text-[var(--brand)] tw-font-semibold after:tw-absolute after:tw-bottom-0 after:tw-left-0 after:tw-right-0 after:tw-h-0.5 after:tw-bg-[var(--brand)]'
-                    : 'tw-text-[var(--c-muted)]'
-                )
-              }
-            >
-              {link.label}
-            </NavLink>
-          ))}
+          {navLinks.map((link) =>
+            /^https?:\/\//i.test(link.to) ? (
+              <a
+                key={link.id || link.to}
+                href={link.to}
+                target={link.openInNewTab ? '_blank' : undefined}
+                rel={link.openInNewTab ? 'noopener noreferrer' : undefined}
+                className="tw-text-sm tw-font-medium tw-transition-colors tw-py-2 tw-text-[var(--c-muted)] hover:tw-text-[var(--brand)]"
+              >
+                {link.label}
+              </a>
+            ) : (
+              <NavLink
+                key={link.id || link.to}
+                to={link.to}
+                end={link.end}
+                className={({ isActive }) =>
+                  cn(
+                    'tw-text-sm tw-font-medium tw-transition-colors tw-py-2 tw-relative hover:tw-text-[var(--brand)]',
+                    isActive
+                      ? 'tw-text-[var(--brand)] tw-font-semibold after:tw-absolute after:tw-bottom-0 after:tw-left-0 after:tw-right-0 after:tw-h-0.5 after:tw-bg-[var(--brand)]'
+                      : 'tw-text-[var(--c-muted)]'
+                  )
+                }
+              >
+                {link.label}
+              </NavLink>
+            ),
+          )}
         </nav>
 
         {/* Right Action Tools: Search, Wishlist, Cart, Account */}
         <div className="tw-flex tw-items-center tw-gap-3">
           {/* Quick Header Search Form */}
-          <form
-            role="search"
-            method="get"
-            action="/search"
-            className="tw-relative tw-w-56"
-          >
-            <input
-              type="search"
-              name="q"
-              placeholder={t('search.placeholder', { storeName: settings.storeName })}
-              className="tw-w-full tw-bg-[var(--c-card)] tw-border tw-border-[var(--c-hair)] tw-rounded-full tw-py-2 tw-pl-9 tw-pr-4 tw-text-xs tw-text-ink placeholder:tw-text-muted focus:tw-outline-none focus:tw-border-[var(--brand)] tw-transition-colors"
-            />
-            <span className="tw-absolute tw-left-3 tw-top-2.5 tw-text-muted tw-pointer-events-none">
-              <Icon name="search" size={14} />
-            </span>
-          </form>
+          {showSearch && (
+            <form
+              role="search"
+              method="get"
+              action="/search"
+              className="tw-relative tw-w-56"
+            >
+              <input
+                type="search"
+                name="q"
+                placeholder={t('search.placeholder', { storeName })}
+                className="tw-w-full tw-bg-[var(--c-card)] tw-border tw-border-[var(--c-hair)] tw-rounded-full tw-py-2 tw-pl-9 tw-pr-4 tw-text-xs tw-text-ink placeholder:tw-text-muted focus:tw-outline-none focus:tw-border-[var(--brand)] tw-transition-colors"
+              />
+              <span className="tw-absolute tw-left-3 tw-top-2.5 tw-text-muted tw-pointer-events-none">
+                <Icon name="search" size={14} />
+              </span>
+            </form>
+          )}
 
           {/* Wishlist Link */}
           <Link

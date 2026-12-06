@@ -22,6 +22,7 @@ const OrderDetailPage = lazy(() => import('../features/orders/OrderDetailPage'))
 const ReturnsPage = lazy(() => import('../features/returns/ReturnsPage'));
 const ReturnRequestPage = lazy(() => import('../features/returns/ReturnRequestPage'));
 const ContentPage = lazy(() => import('../features/content/ContentPage'));
+const CmsPageView = lazy(() => import('../features/content/CmsPageView'));
 
 export function StoreRoutes() {
   return (
@@ -48,6 +49,7 @@ export function StoreRoutes() {
           <Route path="policies/returns" element={<ContentPage pageId="returns" />} />
           <Route path="policies/privacy" element={<ContentPage pageId="privacy" />} />
           <Route path="policies/terms" element={<ContentPage pageId="terms" />} />
+          <Route path="page/:slug" element={<CmsPageView />} />
 
           {/* Signed-in only: private components never mount for anonymous visitors */}
           <Route element={<RequireAuth />}>
@@ -66,6 +68,7 @@ export function StoreRoutes() {
             <Route path="returns/new" element={<ReturnRequestPage />} />
           </Route>
 
+          <Route path=":slug" element={<CmsPageView />} />
           <Route path="*" element={<StoreSubPage title="Page Not Found" />} />
         </Route>
       </Routes>

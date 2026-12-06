@@ -24,6 +24,7 @@ const PATHS = {
   file: 'M6 3h8l4 4v14H6zM14 3v4h4',
   folderPlus: 'M3 6h6l2 2h10v11H3zM12 11v5M9.5 13.5h5',
   link: 'M10 14a4 4 0 005.7 0l2.8-2.8a4 4 0 00-5.7-5.7L11 7.3M14 10a4 4 0 00-5.7 0l-2.8 2.8a4 4 0 005.7 5.7L13 16.7',
+  code: 'M8 9l-4 3 4 3M16 9l4 3-4 3M13 6l-2 12',
 };
 
 export default function Icon({ name, size = 20, ...rest }) {

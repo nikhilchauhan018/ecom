@@ -69,7 +69,22 @@ export const navItems = [
     ],
   },
   { label: 'Media', icon: 'folder', to: '/ecommerce/media' },
-  { label: 'Appearance', icon: 'brush', to: '/appearance', chevron: true },
-  { label: 'Tools', icon: 'wrench', to: '/tools', chevron: true },
+  {
+    label: 'Appearance', icon: 'brush',
+    children: [
+      { label: 'Theme & Branding', to: '/ecommerce/appearance/theme' },
+      { label: 'Menus & Footer', to: '/ecommerce/appearance/menus' },
+      { label: 'Homepage Layout', to: '/ecommerce/appearance/layout' },
+      { label: 'Custom Code', to: '/ecommerce/appearance/custom-code' },
+    ],
+  },
+  {
+    label: 'Tools', icon: 'wrench',
+    children: [
+      { label: 'Import & Export', to: '/ecommerce/tools/import-export' },
+      { label: 'Maintenance & Backup', to: '/ecommerce/tools/maintenance' },
+      { label: 'Activity Log', to: '/ecommerce/tools/activity-log' },
+    ],
+  },
   { label: 'Settings', icon: 'cog', to: '/settings' },
 ];
