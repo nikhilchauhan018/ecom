@@ -25,6 +25,14 @@ const PATHS = {
   folderPlus: 'M3 6h6l2 2h10v11H3zM12 11v5M9.5 13.5h5',
   link: 'M10 14a4 4 0 005.7 0l2.8-2.8a4 4 0 00-5.7-5.7L11 7.3M14 10a4 4 0 00-5.7 0l-2.8 2.8a4 4 0 005.7 5.7L13 16.7',
   code: 'M8 9l-4 3 4 3M16 9l4 3-4 3M13 6l-2 12',
+  shield: 'M12 3l7 3v6c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3z',
+  users: 'M16 19v-1a4 4 0 00-4-4H6a4 4 0 00-4 4v1M9 10a3 3 0 100-6 3 3 0 000 6zM22 19v-1a4 4 0 00-3-3.87M16 4.13a3 3 0 010 5.74',
+  dollar: 'M12 2v20M17 6H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H7',
+  percent: 'M19 5L5 19M7.5 7.5a2 2 0 100-4 2 2 0 000 4zM16.5 20.5a2 2 0 100-4 2 2 0 000 4z',
+  receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6M9 16h4',
+  sliders: 'M4 6h16M4 12h16M4 18h16M8 4v4M16 10v4M11 16v4',
+  returnBox: 'M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 010 11H11',
+  arrowLeft: 'M19 12H5M11 6l-6 6 6 6',
 };
 
 export default function Icon({ name, size = 20, ...rest }) {
