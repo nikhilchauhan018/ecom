@@ -50,6 +50,13 @@ const StatesPage = lazy(() => import('../features/locations/StatesPage'));
 const CitiesPage = lazy(() => import('../features/locations/CitiesPage'));
 const LocationRulesPage = lazy(() => import('../features/locations/LocationRulesPage'));
 const MediaPage = lazy(() => import('../features/media/MediaPage'));
+const ThemeBrandingPage = lazy(() => import('../features/appearance/ThemeBrandingPage'));
+const MenusFooterPage = lazy(() => import('../features/appearance/MenusFooterPage'));
+const HomepageLayoutPage = lazy(() => import('../features/appearance/HomepageLayoutPage'));
+const CustomCodePage = lazy(() => import('../features/appearance/CustomCodePage'));
+const ImportExportPage = lazy(() => import('../features/tools/ImportExportPage'));
+const MaintenanceBackupPage = lazy(() => import('../features/tools/MaintenanceBackupPage'));
+const ActivityLogPage = lazy(() => import('../features/tools/ActivityLogPage'));
 
 export default function AppRoutes() {
   return (
@@ -113,6 +120,15 @@ export default function AppRoutes() {
           <Route path="locations/cities" element={<CitiesPage />} />
           <Route path="locations/rules" element={<LocationRulesPage />} />
           <Route path="media" element={<MediaPage />} />
+          <Route path="appearance" element={<Navigate to="/ecommerce/appearance/theme" replace />} />
+          <Route path="appearance/theme" element={<ThemeBrandingPage />} />
+          <Route path="appearance/menus" element={<MenusFooterPage />} />
+          <Route path="appearance/layout" element={<HomepageLayoutPage />} />
+          <Route path="appearance/custom-code" element={<CustomCodePage />} />
+          <Route path="tools" element={<Navigate to="/ecommerce/tools/import-export" replace />} />
+          <Route path="tools/import-export" element={<ImportExportPage />} />
+          <Route path="tools/maintenance" element={<MaintenanceBackupPage />} />
+          <Route path="tools/activity-log" element={<ActivityLogPage />} />
           <Route path="*" element={<ComingSoonPage />} />
         </Route>
       </Routes>

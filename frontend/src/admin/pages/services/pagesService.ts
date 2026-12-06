@@ -4,6 +4,7 @@ import { issuesToErrors } from '../utils/errors';
 import { newId } from '../utils/id';
 import { createSeed, snapshotOf } from './seed';
 import { validateImageFile } from '../utils/imageFile';
+import { removePageFromMenus, syncPageToMenus } from '../../services/api/appearance';
 /**
  * In-memory mock of the pages API.
  *
@@ -24,12 +25,75 @@ export function setPagesServiceLatency(ms: number): void {
 }
 const wait = (): Promise<void> => (latencyMs === 0 ? Promise.resolve() : new Promise((r) => setTimeout(r, latencyMs)));
 
-let db = createSeed();
+const STORAGE_KEY = 'ecom_cms_pages_v1';
+const listeners = new Set<() => void>();
+
+function readStoredDb(): ReturnType<typeof createSeed> {
+  if (typeof window === 'undefined' || !window.localStorage) return createSeed();
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createSeed();
+    const parsed = JSON.parse(raw);
+    if (parsed && Array.isArray(parsed.pages) && Array.isArray(parsed.revisions) && typeof parsed.nextId === 'number') {
+      return parsed;
+    }
+    return createSeed();
+  } catch {
+    return createSeed();
+  }
+}
+
+function persistDb(): void {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    } catch {
+      // Ignore storage quota errors in mock mode
+    }
+  }
+  listeners.forEach((fn) => fn());
+}
+
+let db = readStoredDb();
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === STORAGE_KEY) {
+      db = readStoredDb();
+      listeners.forEach((fn) => fn());
+    }
+  });
+}
+
 export function resetPagesDb(): void {
   db = createSeed();
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  listeners.forEach((fn) => fn());
+}
+
+export function subscribePages(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+export function listAllPagesSync(): PageRecord[] {
+  return clone(db.pages).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function getPublishedPageBySlug(slug: string): PageRecord | null {
+  const normalized = String(slug || '').trim().toLowerCase();
+  if (!normalized) return null;
+  const found = db.pages.find((p) => p.slug === normalized && p.status === 'published');
+  return found ? clone(found) : null;
+}
 const ok = <T,>(data: T): Result<T> => ({ ok: true, data: clone(data) });
 const fail = (code: ServiceError['code'], message: string, fieldErrors?: FieldErrors): Result<never> => ({
   ok: false,
@@ -99,6 +163,8 @@ export async function createPage(input: unknown): Promise<Result<PageRecord>> {
   const page: PageRecord = { ...v.data, id: db.nextId++, isSystem: false, createdAt: now, updatedAt: now };
   db.pages.push(page);
   addRevision(page, 'Page created');
+  persistDb();
+  if (typeof window !== 'undefined') syncPageToMenus(page);
   return ok(page);
 }
 
@@ -113,8 +179,11 @@ export async function updatePage(id: number, input: unknown, note = 'Page update
   }
   if (slugTaken(v.data.slug, id)) return fail('CONFLICT', 'This permalink is already used.', { slug: 'This permalink is already used by another page' });
 
+  const prevSlug = existing.slug;
   Object.assign(existing, v.data, { updatedAt: new Date().toISOString() });
   addRevision(existing, note);
+  persistDb();
+  if (typeof window !== 'undefined') syncPageToMenus(existing, prevSlug);
   return ok(existing);
 }
 
@@ -125,6 +194,8 @@ export async function deletePage(id: number): Promise<Result<{ id: number }>> {
   if (existing.isSystem) return fail('FORBIDDEN', `"${existing.name}" is a system page and cannot be deleted.`);
   db.pages = db.pages.filter((p) => p.id !== id);
   db.revisions = db.revisions.filter((r) => r.pageId !== id);
+  persistDb();
+  if (typeof window !== 'undefined') removePageFromMenus(existing);
   return ok({ id });
 }
 
@@ -139,9 +210,11 @@ export async function bulkSetStatus(ids: number[], status: PageStatus): Promise<
       page.status = status;
       page.updatedAt = new Date().toISOString();
       addRevision(page, status === 'published' ? 'Published' : 'Moved to draft');
+      if (typeof window !== 'undefined') syncPageToMenus(page);
       updated += 1;
     }
   }
+  if (updated > 0) persistDb();
   return ok({ updated });
 }
 
@@ -150,9 +223,16 @@ export async function bulkDelete(ids: number[]): Promise<Result<{ deleted: numbe
   const list = validIds(ids);
   if (!list) return fail('VALIDATION', 'Select between 1 and 100 pages.');
   const targets = db.pages.filter((p) => list.includes(p.id));
-  const deletable = new Set(targets.filter((p) => !p.isSystem).map((p) => p.id));
+  const deletablePages = targets.filter((p) => !p.isSystem);
+  const deletable = new Set(deletablePages.map((p) => p.id));
   db.pages = db.pages.filter((p) => !deletable.has(p.id));
   db.revisions = db.revisions.filter((r) => !deletable.has(r.pageId));
+  if (deletable.size > 0) {
+    persistDb();
+    if (typeof window !== 'undefined') {
+      deletablePages.forEach((p) => removePageFromMenus(p));
+    }
+  }
   return ok({ deleted: deletable.size, skipped: targets.length - deletable.size });
 }
 
