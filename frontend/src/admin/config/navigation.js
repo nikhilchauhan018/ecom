@@ -86,5 +86,5 @@ export const navItems = [
       { label: 'Activity Log', to: '/ecommerce/tools/activity-log' },
     ],
   },
-  { label: 'Settings', icon: 'cog', to: '/settings' },
+  { label: 'Settings', icon: 'cog', to: '/ecommerce/settings' },
 ];

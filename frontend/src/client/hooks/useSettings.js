@@ -1,32 +1,33 @@
 import { useEffect, useState } from 'react';
-import { getSettings } from '../services/settings';
+import { buildLiveStoreSettings } from '../services/settings';
 import { deriveBrandTokens } from '../utils/color';
-import { mockSettings } from '../data/settings.mock';
+import { subscribeStoreSettings } from '../../admin/services/api/settings';
+
+function applyBrandTokens(brandColor) {
+  const tokens = deriveBrandTokens(brandColor);
+  const root = document.documentElement;
+  root.style.setProperty('--brand', tokens.brand);
+  root.style.setProperty('--brand-contrast', tokens.brandContrast);
+  root.style.setProperty('--brand-tint', tokens.brandTint);
+  root.style.setProperty('--brand-hover', tokens.brandHover);
+}
 
 /**
- * Accesses store settings and synchronizes dynamic brand tokens into CSS variables.
+ * Accesses live store settings (including Admin Settings overrides)
+ * and synchronizes dynamic brand tokens into CSS variables.
  * @returns {import('../types/settings').Settings}
  */
 export function useSettings() {
-  const [settings, setSettings] = useState(mockSettings);
+  const [settings, setSettings] = useState(() => buildLiveStoreSettings());
 
   useEffect(() => {
-    let mounted = true;
-    getSettings().then((data) => {
-      if (mounted && data) {
-        setSettings(data);
-        const tokens = deriveBrandTokens(data.brandColor);
-        const root = document.documentElement;
-        root.style.setProperty('--brand', tokens.brand);
-        root.style.setProperty('--brand-contrast', tokens.brandContrast);
-        root.style.setProperty('--brand-tint', tokens.brandTint);
-        root.style.setProperty('--brand-hover', tokens.brandHover);
-      }
-    });
+    applyBrandTokens(settings.brandColor);
+  }, [settings.brandColor]);
 
-    return () => {
-      mounted = false;
-    };
+  useEffect(() => {
+    return subscribeStoreSettings(() => {
+      setSettings(buildLiveStoreSettings());
+    });
   }, []);
 
   return settings;

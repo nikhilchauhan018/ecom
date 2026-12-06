@@ -9,6 +9,7 @@ export const BACKUP_STORAGE_ALLOWLIST = [
   'ecom_tools_activity_v1',
   'ecom_media_library_v1',
   'ecom_locations_v1',
+  'ecom_store_settings_v1',
 ];
 
 export const SAMPLE_PRODUCTS_CSV = [
