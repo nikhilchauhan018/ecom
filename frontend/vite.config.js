@@ -9,7 +9,11 @@ export default defineConfig({
     allowedHosts: true,
     hmr: process.env.DISABLE_HMR !== 'true',
     watch: process.env.DISABLE_HMR === 'true' ? null : {},
+    proxy: {
+      '/api': {
+        target: process.env.VITE_DEV_PROXY_TARGET || 'http://127.0.0.1:8000',
+        changeOrigin: true,
+      },
+    },
   },
-  // API phase: proxy keeps cookies same-site in dev
-  // server: { proxy: { '/api': 'http://localhost:4000' } },
 });
