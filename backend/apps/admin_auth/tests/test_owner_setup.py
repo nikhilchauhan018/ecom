@@ -98,3 +98,21 @@ class OwnerSetupTests(TestCase):
         )
         self.assertEqual(valid.status_code, 201)
         self.assertEqual(valid.json()["admin"]["role"], "owner")
+
+    @override_settings(REQUIRE_ADMIN_SETUP_SECRET=True, ADMIN_SETUP_SECRET="")
+    def test_production_blocks_web_owner_setup_without_strong_secret(self) -> None:
+        status_res = self.client.get("/api/admin/auth/status")
+        self.assertEqual(status_res.status_code, 200)
+        self.assertTrue(status_res.json()["ownerExists"])
+        self.assertEqual(status_res.json()["registrationMode"], "invite_only")
+
+        blocked = self.client.post(
+            "/api/admin/auth/setup",
+            {
+                "name": "Stranger",
+                "email": "stranger@example.com",
+                "password": "StrongPassword123",
+            },
+            format="json",
+        )
+        self.assertEqual(blocked.status_code, 403)

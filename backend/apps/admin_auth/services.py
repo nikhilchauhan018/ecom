@@ -107,10 +107,12 @@ def invalidate_owner_status_cache() -> None:
 def get_auth_status() -> dict:
     claimed = owner_exists()
     setup_secret = getattr(settings, "ADMIN_SETUP_SECRET", "").strip()
+    require_secret = bool(getattr(settings, "REQUIRE_ADMIN_SETUP_SECRET", False))
+    web_setup_blocked = require_secret and len(setup_secret) < 16
     return {
-        "ownerExists": claimed,
-        "setupCodeRequired": bool(setup_secret),
-        "registrationMode": "invite_only" if claimed else "initial_setup",
+        "ownerExists": claimed or web_setup_blocked,
+        "setupCodeRequired": bool(setup_secret) or require_secret,
+        "registrationMode": "invite_only" if (claimed or web_setup_blocked) else "initial_setup",
     }
 
 
@@ -170,6 +172,13 @@ def claim_store_owner(
         )
 
     configured_secret = getattr(settings, "ADMIN_SETUP_SECRET", "").strip()
+    require_secret = bool(getattr(settings, "REQUIRE_ADMIN_SETUP_SECRET", False))
+    if require_secret and len(configured_secret) < 16:
+        raise AuthServiceError(
+            "Web owner setup is disabled. Use CLI setup or configure a strong setup secret.",
+            status_code=403,
+        )
+
     if configured_secret:
         provided = (setup_code or "").strip()
         if not provided or not safe_equal(provided, configured_secret):

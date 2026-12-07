@@ -29,7 +29,9 @@ export default function AdminRegisterPage() {
     loaded: false,
     ownerExists: false,
     setupCodeRequired: false,
+    error: '',
   });
+  const [statusRetryKey, setStatusRetryKey] = useState(0);
   const [name, setName] = useState('');
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
@@ -50,17 +52,23 @@ export default function AdminRegisterPage() {
           loaded: true,
           ownerExists: Boolean(data.ownerExists),
           setupCodeRequired: Boolean(data.setupCodeRequired),
+          error: '',
         });
       })
       .catch(() => {
         if (active) {
-          setStatus({ loaded: true, ownerExists: true, setupCodeRequired: false });
+          setStatus({
+            loaded: true,
+            ownerExists: true,
+            setupCodeRequired: false,
+            error: 'Unable to verify access right now. Please try again shortly.',
+          });
         }
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [statusRetryKey]);
 
   if (auth.status === 'authenticated' && auth.admin) {
     return <Navigate to="/ecommerce" replace />;
@@ -75,7 +83,7 @@ export default function AdminRegisterPage() {
   ].filter(Boolean).length;
   const passwordValid = passedCount === 4;
   const passwordsMatch = Boolean(password) && password === confirmPassword;
-  const isInitialSetup = status.loaded && !status.ownerExists;
+  const isInitialSetup = status.loaded && !status.error && !status.ownerExists;
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -116,6 +124,33 @@ export default function AdminRegisterPage() {
           <div className="tw-h-11 tw-animate-pulse tw-rounded-xl tw-bg-[#edf2f9]" />
           <div className="tw-h-11 tw-animate-pulse tw-rounded-xl tw-bg-[#edf2f9]" />
         </div>
+      </AdminAuthLayout>
+    );
+  }
+
+  if (status.error) {
+    return (
+      <AdminAuthLayout
+        eyebrow="Access Temporarily Unavailable"
+        title="Unable to verify access"
+        subtitle="We could not verify console status right now. Registration remains locked until verification succeeds."
+      >
+        <div
+          role="alert"
+          className="tw-mb-5 tw-rounded-xl tw-border tw-border-solid tw-border-[#f5c2c0] tw-bg-[#fef2f2] tw-px-3.5 tw-py-3 tw-text-xs tw-font-medium tw-leading-relaxed tw-text-[#991b1b]"
+        >
+          {status.error}
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setStatus({ loaded: false, ownerExists: true, setupCodeRequired: false, error: '' });
+            setStatusRetryKey((k) => k + 1);
+          }}
+          className="tw-inline-flex tw-h-11 tw-w-full tw-cursor-pointer tw-items-center tw-justify-center tw-rounded-xl tw-border-0 tw-bg-[#0e274d] tw-px-5 tw-text-sm tw-font-semibold tw-text-white tw-shadow-md tw-transition-colors tw-duration-150 hover:tw-bg-[#16386b]"
+        >
+          Try Again
+        </button>
       </AdminAuthLayout>
     );
   }
