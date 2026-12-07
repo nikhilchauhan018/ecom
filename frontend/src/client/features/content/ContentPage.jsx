@@ -1,10 +1,21 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { AccountShell } from '../account/components/AccountShell';
 import { Icon } from '../../components/ui/Icon';
 import { CONTENT_PAGES } from '../../data/content';
 import { useSettings } from '../../hooks/useSettings';
 import { ROUTES } from '../../config/constants';
 import { buildWhatsAppUrl } from '../../utils/account';
+import { submitContactInquiry } from '../../../admin/services/api/contacts';
+
+const INITIAL_CONTACT_FORM = {
+  name: '',
+  email: '',
+  phone: '',
+  topic: 'order',
+  orderNumber: '',
+  subject: '',
+  message: '',
+};
 
 function ContactCards({ settings }) {
   const phone = settings.supportPhone;
@@ -25,7 +36,7 @@ function ContactCards({ settings }) {
           <a
             href={card.href}
             {...(card.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-            className="tw-flex tw-items-center tw-gap-3 tw-rounded-2xl tw-border tw-border-[var(--c-line)] tw-p-4 tw-text-ink hover:tw-bg-[var(--c-card)]"
+            className="tw-flex tw-items-center tw-gap-3 tw-rounded-2xl tw-border tw-border-[var(--c-line)] tw-p-4 tw-text-ink hover:tw-bg-[var(--c-card)] tw-no-underline"
           >
             <span className="tw-flex tw-h-9 tw-w-9 tw-items-center tw-justify-center tw-rounded-xl tw-bg-[var(--c-success-tint)] tw-text-[var(--c-success)]">
               <Icon name={card.icon} size={18} />
@@ -35,6 +46,173 @@ function ContactCards({ settings }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function ContactInquiryForm() {
+  const [form, setForm] = useState(INITIAL_CONTACT_FORM);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [confirmation, setConfirmation] = useState(null);
+
+  const updateField = (key, value) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    if (error) setError('');
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (submitting) return;
+    setError('');
+    setSubmitting(true);
+    try {
+      const result = await submitContactInquiry(form);
+      setConfirmation(result);
+      setForm(INITIAL_CONTACT_FORM);
+    } catch (err) {
+      setError(err?.message || 'Unable to send your message right now.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (confirmation) {
+    return (
+      <section
+        aria-live="polite"
+        className="tw-rounded-2xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-card)] tw-p-5 sm:tw-p-6"
+      >
+        <p className="tw-m-0 tw-text-xs tw-font-semibold tw-uppercase tw-tracking-[0.12em] tw-text-[#176335]">
+          Message Sent
+        </p>
+        <h2 className="tw-mt-1 tw-mb-2 tw-text-lg tw-font-semibold tw-text-[var(--c-ink)]">
+          Thanks for reaching out
+        </h2>
+        <p className="tw-m-0 tw-text-sm tw-text-[var(--c-muted)] tw-leading-relaxed">
+          {confirmation.autoReply || 'Our support team has received your inquiry and will reply shortly.'}
+        </p>
+        {confirmation.responseSla && (
+          <p className="tw-m-0 tw-mt-2 tw-text-xs tw-text-[var(--c-muted)]">
+            Typical response time: {confirmation.responseSla}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={() => setConfirmation(null)}
+          className="tw-mt-4 tw-px-4 tw-py-2 tw-rounded-full tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-page)] tw-text-xs tw-font-semibold tw-text-[var(--c-ink)]"
+        >
+          Send another message
+        </button>
+      </section>
+    );
+  }
+
+  return (
+    <section className="tw-rounded-2xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-card)] tw-p-5 sm:tw-p-6">
+      <h2 className="tw-m-0 tw-mb-1 tw-text-base tw-font-semibold tw-text-[var(--c-ink)]">
+        Send us a message
+      </h2>
+      <p className="tw-m-0 tw-mb-4 tw-text-xs tw-text-[var(--c-muted)]">
+        Have a question about sizing, shipping, or an existing order? Write to us below.
+      </p>
+
+      <form onSubmit={handleSubmit} className="tw-grid tw-grid-cols-1 sm:tw-grid-cols-2 tw-gap-3.5" noValidate>
+        <label className="tw-flex tw-flex-col tw-gap-1">
+          <span className="tw-text-xs tw-font-medium tw-text-[var(--c-ink)]">Your name *</span>
+          <input
+            type="text"
+            required
+            maxLength={100}
+            value={form.name}
+            onChange={(e) => updateField('name', e.target.value)}
+            placeholder="e.g. Ananya Verma"
+            className="tw-h-11 tw-rounded-xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-page)] tw-px-3 tw-text-sm tw-text-[var(--c-ink)]"
+          />
+        </label>
+
+        <label className="tw-flex tw-flex-col tw-gap-1">
+          <span className="tw-text-xs tw-font-medium tw-text-[var(--c-ink)]">Email address *</span>
+          <input
+            type="email"
+            required
+            maxLength={140}
+            value={form.email}
+            onChange={(e) => updateField('email', e.target.value)}
+            placeholder="you@example.com"
+            className="tw-h-11 tw-rounded-xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-page)] tw-px-3 tw-text-sm tw-text-[var(--c-ink)]"
+          />
+        </label>
+
+        <label className="tw-flex tw-flex-col tw-gap-1">
+          <span className="tw-text-xs tw-font-medium tw-text-[var(--c-ink)]">Topic</span>
+          <select
+            value={form.topic}
+            onChange={(e) => updateField('topic', e.target.value)}
+            className="tw-h-11 tw-rounded-xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-page)] tw-px-3 tw-text-sm tw-text-[var(--c-ink)]"
+          >
+            <option value="order">Order status &amp; delivery</option>
+            <option value="return">Returns &amp; exchanges</option>
+            <option value="product">Sizing &amp; product details</option>
+            <option value="shipping">Shipping &amp; PIN availability</option>
+            <option value="general">General inquiry</option>
+          </select>
+        </label>
+
+        <label className="tw-flex tw-flex-col tw-gap-1">
+          <span className="tw-text-xs tw-font-medium tw-text-[var(--c-ink)]">Order ID (optional)</span>
+          <input
+            type="text"
+            maxLength={40}
+            value={form.orderNumber}
+            onChange={(e) => updateField('orderNumber', e.target.value)}
+            placeholder="e.g. #1042"
+            className="tw-h-11 tw-rounded-xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-page)] tw-px-3 tw-text-sm tw-text-[var(--c-ink)]"
+          />
+        </label>
+
+        <label className="tw-flex tw-flex-col tw-gap-1 sm:tw-col-span-2">
+          <span className="tw-text-xs tw-font-medium tw-text-[var(--c-ink)]">Subject *</span>
+          <input
+            type="text"
+            required
+            maxLength={160}
+            value={form.subject}
+            onChange={(e) => updateField('subject', e.target.value)}
+            placeholder="How can we help?"
+            className="tw-h-11 tw-rounded-xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-page)] tw-px-3 tw-text-sm tw-text-[var(--c-ink)]"
+          />
+        </label>
+
+        <label className="tw-flex tw-flex-col tw-gap-1 sm:tw-col-span-2">
+          <span className="tw-text-xs tw-font-medium tw-text-[var(--c-ink)]">Message *</span>
+          <textarea
+            rows={4}
+            required
+            maxLength={2000}
+            value={form.message}
+            onChange={(e) => updateField('message', e.target.value)}
+            placeholder="Share details so we can help quickly..."
+            className="tw-rounded-xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-page)] tw-p-3 tw-text-sm tw-text-[var(--c-ink)]"
+          />
+        </label>
+
+        {error && (
+          <p role="alert" className="tw-m-0 sm:tw-col-span-2 tw-text-xs tw-font-medium tw-text-[var(--c-danger)]">
+            {error}
+          </p>
+        )}
+
+        <div className="sm:tw-col-span-2">
+          <button
+            type="submit"
+            disabled={submitting}
+            className="tw-px-6 tw-py-2.5 tw-rounded-full tw-border-0 tw-bg-[var(--brand)] tw-text-[var(--brand-contrast)] tw-text-sm tw-font-medium hover:tw-opacity-90 disabled:tw-opacity-50"
+          >
+            {submitting ? 'Sending…' : 'Send message'}
+          </button>
+        </div>
+      </form>
+    </section>
   );
 }
 
@@ -54,7 +232,12 @@ export function ContentPage({ pageId }) {
     <AccountShell title={page.title} fallbackTo={ROUTES.HOME} desktopBackTo={null}>
       <p className="tw-m-0 tw-text-[15px] tw-leading-relaxed tw-text-[var(--c-muted)]">{fill(page.intro)}</p>
 
-      {pageId === 'contact' && <ContactCards settings={settings} />}
+      {pageId === 'contact' && (
+        <>
+          <ContactCards settings={settings} />
+          <ContactInquiryForm />
+        </>
+      )}
 
       {page.sections.map((section) => (
         <section key={section.heading}>

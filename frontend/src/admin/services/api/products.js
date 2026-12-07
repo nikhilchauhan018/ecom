@@ -1,5 +1,12 @@
 import { categories, productsMock } from '../../data/products.mock';
 import { getStockState } from '../../features/products/productUtils';
+import {
+  applyBulkPriceAdjustment,
+  calculateDiscountPercent,
+  calculateMargin,
+  summarizePrices,
+  validateVariantPrice,
+} from '../../features/product-prices/priceUtils';
 
 const delay = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 120));
 
@@ -90,3 +97,93 @@ export async function importProducts(rows) {
   productsMock.unshift(...imported);
   return delay({ imported: imported.length, data: imported });
 }
+
+function buildPriceRow(product, variant) {
+  const optionParts = Object.values(variant.options || {}).filter(Boolean);
+  return {
+    id: variant.id,
+    productId: product.id,
+    productName: product.name,
+    slug: product.slug,
+    category: product.category,
+    status: product.status,
+    sku: variant.sku,
+    variantLabel: optionParts.length ? optionParts.join(' / ') : 'Default',
+    price: Number(variant.price) || 0,
+    salePrice:
+      variant.salePrice === null || variant.salePrice === undefined || variant.salePrice === ''
+        ? null
+        : Number(variant.salePrice),
+    cost: Number(variant.cost) || 0,
+    updatedAt: product.updatedAt,
+  };
+}
+
+export async function listProductPrices({ search = '', category = '', discountFilter = '' } = {}) {
+  const query = String(search).trim().toLowerCase();
+  const allRows = productsMock.flatMap((product) =>
+    (product.variants || []).map((variant) => buildPriceRow(product, variant)),
+  );
+
+  const filtered = allRows.filter((row) => {
+    const searchable = `${row.productName} ${row.variantLabel} ${row.sku} ${row.category}`.toLowerCase();
+    const onSale = calculateDiscountPercent(row.price, row.salePrice) > 0;
+    const { marginPercent } = calculateMargin(row.price, row.cost, row.salePrice);
+
+    if (query && !searchable.includes(query)) return false;
+    if (category && row.category !== category) return false;
+    if (discountFilter === 'on_sale' && !onSale) return false;
+    if (discountFilter === 'regular' && onSale) return false;
+    if (discountFilter === 'low_margin' && marginPercent >= 25) return false;
+    return true;
+  });
+
+  return delay({
+    data: filtered,
+    summary: summarizePrices(allRows),
+  });
+}
+
+export async function updateVariantPrice(productId, variantId, { price, salePrice, cost }) {
+  const error = validateVariantPrice({ price, salePrice, cost });
+  if (error) throw new Error(error);
+
+  const product = productsMock.find((item) => item.id === String(productId));
+  if (!product) throw new Error('Product not found.');
+  const variant = (product.variants || []).find((item) => item.id === String(variantId));
+  if (!variant) throw new Error('Variant not found.');
+
+  variant.price = Number(price);
+  variant.salePrice =
+    salePrice === '' || salePrice === null || salePrice === undefined ? null : Number(salePrice);
+  if (cost !== '' && cost !== null && cost !== undefined) {
+    variant.cost = Number(cost);
+  }
+  product.updatedAt = new Date().toISOString();
+
+  return delay(buildPriceRow(product, variant));
+}
+
+export async function bulkAdjustVariantPrices(variantIds, { mode, percent }) {
+  const idSet = new Set((variantIds || []).map(String));
+  if (!idSet.size) return delay({ updated: 0 });
+
+  const now = new Date().toISOString();
+  let updated = 0;
+
+  for (const product of productsMock) {
+    let touched = false;
+    for (const variant of product.variants || []) {
+      if (!idSet.has(String(variant.id))) continue;
+      const next = applyBulkPriceAdjustment(variant, { mode, percent });
+      variant.price = next.price;
+      variant.salePrice = next.salePrice;
+      updated += 1;
+      touched = true;
+    }
+    if (touched) product.updatedAt = now;
+  }
+
+  return delay({ updated });
+}
+

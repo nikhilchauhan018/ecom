@@ -12,6 +12,7 @@ import { buildWhatsAppUrl } from '../../utils/account';
 import { useT } from '../../hooks/useT';
 import { useCustomerDeliveryLocation } from '../../hooks/useLocationServiceability';
 import { DeliveryAvailabilityBox } from '../locations/DeliveryAvailabilityBox';
+import { ProductReviews } from './components/ProductReviews';
 import '../../styles/product.css';
 
 const SIZE_GUIDE_ROWS = [
@@ -292,6 +293,7 @@ export function ProductPage() {
           </footer>
         </section>
       </div>
+      <ProductReviews product={product} />
       {relatedProducts.length > 0 && (
         <section className="sf-recommendations" aria-labelledby="product-recommendations">
           <h2 id="product-recommendations">{t('product.recommendations')}</h2>

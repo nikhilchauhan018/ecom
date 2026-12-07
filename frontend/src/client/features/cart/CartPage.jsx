@@ -3,6 +3,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import { getProductsByIds } from '../../services/catalog.js';
 import { cartStore } from '../../stores/cartStore';
 import { CART_CONFIG } from '../../data/cart.mock';
+import {
+  calculateCouponDiscount,
+  validateDiscountCode,
+} from '../../../admin/services/api/discounts';
 import { useSettings } from '../../hooks/useSettings';
 import { useT } from '../../hooks/useT';
 import { formatMoney } from '../../utils/formatMoney';
@@ -16,12 +20,20 @@ export function CartPage() {
   const settings = useSettings();
   const { t } = useT();
   const [items, setItems] = useState(() => cartStore.getSnapshot());
+  const [coupon, setCoupon] = useState(() => cartStore.getCouponSnapshot());
   const [catalogState, setCatalogState] = useState({ key: '', products: [] });
-  const [couponInput, setCouponInput] = useState('');
-  const [coupon, setCoupon] = useState(null);
+  const [couponInput, setCouponInput] = useState(() => cartStore.getCouponSnapshot()?.code || '');
   const [couponFeedback, setCouponFeedback] = useState('');
+  const [checkingCoupon, setCheckingCoupon] = useState(false);
 
-  useEffect(() => cartStore.subscribe(() => setItems(cartStore.getSnapshot())), []);
+  useEffect(
+    () =>
+      cartStore.subscribe(() => {
+        setItems(cartStore.getSnapshot());
+        setCoupon(cartStore.getCouponSnapshot());
+      }),
+    [],
+  );
 
   const itemIdsKey = items.map((item) => String(item.id)).join(',');
   const products = items.length ? catalogState.products : [];
@@ -51,23 +63,55 @@ export function CartPage() {
     [items, products],
   );
   const subtotal = lines.reduce((total, line) => total + line.product.price * (line.item.quantity || 1), 0);
-  const discount = coupon ? Math.round((subtotal * coupon.percent) / 100) : 0;
+  const discount = coupon ? calculateCouponDiscount(coupon, subtotal) : 0;
   const delivery = lines.length ? CART_CONFIG.deliveryMinor / 100 : 0;
-  const total = subtotal - discount + delivery;
+  const total = Math.max(0, subtotal - discount + delivery);
+
   const updateQuantity = (id, quantity) => {
     if (quantity < 1) cartStore.removeItem(id);
     else cartStore.updateQuantity(id, quantity);
   };
-  const applyCoupon = () => {
+
+  const applyCoupon = async () => {
     const code = couponInput.trim().toUpperCase();
     if (!code) {
-      setCoupon(null);
+      cartStore.clearCoupon();
       setCouponFeedback('');
       return;
     }
-    const match = CART_CONFIG.coupons.find((item) => item.code === code);
-    setCoupon(match || null);
-    setCouponFeedback(match ? `Coupon ${match.code} applied (${match.percent}% off).` : 'Invalid coupon code.');
+
+    setCheckingCoupon(true);
+    try {
+      const result = await validateDiscountCode(code, subtotal);
+      if (result.valid) {
+        cartStore.setCoupon(result.coupon);
+        setCouponFeedback(result.message);
+        return;
+      }
+
+      const fallback = CART_CONFIG.coupons.find((item) => item.code === code);
+      if (fallback) {
+        cartStore.setCoupon({
+          code: fallback.code,
+          name: fallback.code,
+          type: 'percentage',
+          value: fallback.percent,
+        });
+        setCouponFeedback(`Coupon ${fallback.code} applied (${fallback.percent}% off).`);
+        return;
+      }
+
+      cartStore.clearCoupon();
+      setCouponFeedback(result.error || 'Invalid coupon code.');
+    } finally {
+      setCheckingCoupon(false);
+    }
+  };
+
+  const removeCoupon = () => {
+    cartStore.clearCoupon();
+    setCouponInput('');
+    setCouponFeedback('Coupon removed.');
   };
 
   if (loading && items.length > 0 && !lines.length) {
@@ -139,8 +183,22 @@ export function CartPage() {
               placeholder={t('cart.couponPlaceholder')}
               aria-label={t('cart.couponPlaceholder')}
             />
-            <button type="button" onClick={applyCoupon}>{t('cart.apply')}</button>
+            <button type="button" onClick={applyCoupon} disabled={checkingCoupon}>
+              {checkingCoupon ? '…' : t('cart.apply')}
+            </button>
           </div>
+          {coupon && (
+            <div className="tw-mt-2 tw-flex tw-items-center tw-justify-between tw-text-xs tw-text-[#176335]">
+              <span>Applied: <strong>{coupon.code}</strong></span>
+              <button
+                type="button"
+                onClick={removeCoupon}
+                className="tw-border-0 tw-bg-transparent tw-text-xs tw-underline tw-text-[var(--c-muted)] hover:tw-text-[var(--c-ink)]"
+              >
+                Remove
+              </button>
+            </div>
+          )}
           {couponFeedback && (
             <p className="tw-m-0 tw-mt-1.5 tw-text-xs tw-text-[var(--c-muted)]" role="status" aria-live="polite">
               {couponFeedback}
@@ -148,7 +206,12 @@ export function CartPage() {
           )}
           <dl>
             <div><dt>{t('cart.subtotal')}</dt><dd>{formatMoney(subtotal, settings)}</dd></div>
-            {coupon && <div className="sf-cart-discount"><dt>{t('cart.discount', { code: coupon.code })}</dt><dd>-{formatMoney(discount, settings)}</dd></div>}
+            {coupon && discount > 0 && (
+              <div className="sf-cart-discount">
+                <dt>{t('cart.discount', { code: coupon.code })}</dt>
+                <dd>-{formatMoney(discount, settings)}</dd>
+              </div>
+            )}
             <div><dt>{t('cart.delivery')}</dt><dd>{formatMoney(delivery, settings)}</dd></div>
             <div className="sf-cart-total"><dt>{t('cart.total')}</dt><dd>{formatMoney(total, settings)}</dd></div>
           </dl>

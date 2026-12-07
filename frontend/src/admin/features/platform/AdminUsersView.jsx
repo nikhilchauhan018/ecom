@@ -12,6 +12,7 @@ import {
   toggleAdminUserStatus,
 } from '../../services/api/platform';
 import { formatDateTime } from './platformUtils';
+import AdminInvitesCard from '../auth/AdminInvitesCard';
 
 export default function AdminUsersView() {
   const { data, error, reload } = useResource(listAdminUsers, null);
@@ -126,6 +127,8 @@ export default function AdminUsersView() {
 
   return (
     <div className="tw-flex tw-flex-col tw-gap-5">
+      <AdminInvitesCard />
+
       {notice && (
         <div
           role={notice.tone === 'success' ? 'status' : 'alert'}

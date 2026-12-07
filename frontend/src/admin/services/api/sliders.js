@@ -194,3 +194,24 @@ export async function deleteSlide(sliderId, slideId) {
   slider.updatedAt = new Date().toISOString();
   return delay(cloneSlider(slider));
 }
+
+export async function getPublishedSliderByPlacement(placement) {
+  const slot = String(placement || '').trim();
+  const found = slidersMock.find(
+    (item) => item.status === 'published' && (!slot || item.placement === slot),
+  );
+  if (!found) return delay(null);
+
+  const activeSlides = [...(found.slides || [])]
+    .filter((slide) => slide.active !== false)
+    .sort((left, right) => (Number(left.order) || 0) - (Number(right.order) || 0))
+    .map((slide) => ({ ...slide }));
+
+  if (!activeSlides.length) return delay(null);
+
+  return delay({
+    ...found,
+    slides: activeSlides,
+  });
+}
+

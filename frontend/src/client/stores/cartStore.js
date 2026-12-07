@@ -54,9 +54,49 @@ function persist() {
   }
 }
 
+const COUPON_STORAGE_KEY = 'client_storefront_coupon_v1';
+let appliedCoupon = null;
+let couponInitialized = false;
+
+function initCouponFromStorage() {
+  if (couponInitialized || typeof window === 'undefined') return;
+  try {
+    const raw = window.sessionStorage.getItem(COUPON_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && typeof parsed.code === 'string' && parsed.code.trim()) {
+        appliedCoupon = {
+          id: parsed.id ? String(parsed.id) : '',
+          code: parsed.code.trim().toUpperCase(),
+          name: String(parsed.name || parsed.code).trim(),
+          type: parsed.type === 'fixed' ? 'fixed' : 'percentage',
+          value: Number(parsed.value ?? parsed.percent) || 0,
+        };
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  couponInitialized = true;
+}
+
+function persistCoupon() {
+  if (typeof window === 'undefined') return;
+  try {
+    if (appliedCoupon) {
+      window.sessionStorage.setItem(COUPON_STORAGE_KEY, JSON.stringify(appliedCoupon));
+    } else {
+      window.sessionStorage.removeItem(COUPON_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export const cartStore = {
   subscribe(listener) {
     initFromStorage();
+    initCouponFromStorage();
     listeners.add(listener);
     return () => listeners.delete(listener);
   },
@@ -68,6 +108,40 @@ export const cartStore = {
 
   getServerSnapshot() {
     return cartItems;
+  },
+
+  getCouponSnapshot() {
+    initCouponFromStorage();
+    return appliedCoupon;
+  },
+
+  getCouponServerSnapshot() {
+    return appliedCoupon;
+  },
+
+  setCoupon(coupon) {
+    initCouponFromStorage();
+    if (!coupon || !coupon.code) {
+      appliedCoupon = null;
+    } else {
+      appliedCoupon = {
+        id: coupon.id ? String(coupon.id) : '',
+        code: String(coupon.code).trim().toUpperCase(),
+        name: String(coupon.name || coupon.code).trim(),
+        type: coupon.type === 'fixed' ? 'fixed' : 'percentage',
+        value: Number(coupon.value ?? coupon.percent) || 0,
+      };
+    }
+    persistCoupon();
+    notify();
+  },
+
+  clearCoupon() {
+    initCouponFromStorage();
+    if (!appliedCoupon) return;
+    appliedCoupon = null;
+    persistCoupon();
+    notify();
   },
 
   getCount() {
@@ -110,6 +184,16 @@ export const cartStore = {
     initFromStorage();
     cartItems = cartItems.filter((item) => item.id !== String(productId));
     persist();
+    notify();
+  },
+
+  clear() {
+    initFromStorage();
+    initCouponFromStorage();
+    cartItems = [];
+    appliedCoupon = null;
+    persist();
+    persistCoupon();
     notify();
   },
 };

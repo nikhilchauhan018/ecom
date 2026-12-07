@@ -129,6 +129,8 @@ export const en = {
       addresses: 'Saved addresses',
       notifications: 'Notifications',
       security: 'Login & security',
+      faqs: 'FAQs & Help Center',
+      blog: 'Journal & Blog',
       contact: 'Contact us',
       whatsapp: 'Chat on WhatsApp',
       about: 'About us',

@@ -34,6 +34,7 @@ export const initialAppearanceConfig = {
       { id: 'hdr-3', label: 'Categories', url: '/categories', enabled: true, openInNewTab: false },
       { id: 'hdr-4', label: 'Seasons', url: '/seasons', enabled: true, openInNewTab: false },
       { id: 'hdr-5', label: 'Sale', url: '/categories/sale', enabled: true, openInNewTab: false },
+      { id: 'hdr-6', label: 'Journal', url: '/blog', enabled: true, openInNewTab: false },
     ],
     footerShopTitle: 'Shop',
     footerShop: [
@@ -48,8 +49,10 @@ export const initialAppearanceConfig = {
       { id: 'fc-1', label: 'My Account', url: '/account', enabled: true, openInNewTab: false },
       { id: 'fc-2', label: 'Saved Wishlist', url: '/wishlist', enabled: true, openInNewTab: false },
       { id: 'fc-3', label: 'Shopping Bag', url: '/cart', enabled: true, openInNewTab: false },
-      { id: 'fc-4', label: 'Shipping Policy', url: '/policies/shipping', enabled: true, openInNewTab: false },
-      { id: 'fc-5', label: 'Returns & Exchanges', url: '/policies/returns', enabled: true, openInNewTab: false },
+      { id: 'fc-4', label: 'FAQs & Help', url: '/faqs', enabled: true, openInNewTab: false },
+      { id: 'fc-5', label: 'Journal & Blog', url: '/blog', enabled: true, openInNewTab: false },
+      { id: 'fc-6', label: 'Shipping Policy', url: '/policies/shipping', enabled: true, openInNewTab: false },
+      { id: 'fc-7', label: 'Returns & Exchanges', url: '/policies/returns', enabled: true, openInNewTab: false },
     ],
     footerDescription:
       'Thoughtfully tailored clothing in breathable cotton, linen, and handloom weaves — designed for everyday comfort.',

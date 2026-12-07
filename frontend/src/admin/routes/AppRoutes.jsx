@@ -3,6 +3,9 @@ import { Route, Routes } from 'react-router-dom';
 import { Navigate } from 'react-router-dom';
 import AdminLayout from '../layouts/AdminLayout';
 import DashboardPage from '../features/dashboard/DashboardPage';
+import RequireAdminAuth from '../features/auth/RequireAdminAuth';
+const AdminLoginPage = lazy(() => import('../features/auth/AdminLoginPage'));
+const AdminRegisterPage = lazy(() => import('../features/auth/AdminRegisterPage'));
 const ComingSoonPage = lazy(() => import('../features/placeholder/ComingSoonPage'));
 const OrdersPage = lazy(() => import('../features/orders/OrdersPage'));
 const OrderDetailPage = lazy(() => import('../features/orders/OrderDetailPage'));
@@ -12,6 +15,7 @@ const ProductFormPage = lazy(() => import('../features/products/ProductFormPage'
 const CategoriesPage = lazy(() => import('../features/categories/CategoriesPage'));
 const CategoryFormPage = lazy(() => import('../features/categories/CategoryFormPage'));
 const ProductInventoryPage = lazy(() => import('../features/product-inventory/ProductInventoryPage'));
+const ProductPricesPage = lazy(() => import('../features/product-prices/ProductPricesPage'));
 const ShipmentsPage = lazy(() => import('../features/shipments/ShipmentsPage'));
 const CustomersPage = lazy(() => import('../features/customers/CustomersPage'));
 const InvoicesPage = lazy(() => import('../features/invoices/InvoicesPage'));
@@ -66,8 +70,11 @@ export default function AppRoutes() {
   return (
     <Suspense fallback={<div className="tw-p-6 tw-text-muted">Loading…</div>}>
       <Routes>
-        <Route element={<AdminLayout />}>
-          <Route index element={<DashboardPage />} />
+        <Route path="login" element={<AdminLoginPage />} />
+        <Route path="register" element={<AdminRegisterPage />} />
+        <Route element={<RequireAdminAuth />}>
+          <Route element={<AdminLayout />}>
+            <Route index element={<DashboardPage />} />
           <Route path="orders" element={<OrdersPage />} />
           <Route path="orders/create" element={<OrderFormPage />} />
           <Route path="orders/:id" element={<OrderDetailPage />} />
@@ -83,7 +90,7 @@ export default function AppRoutes() {
           <Route path="products/create" element={<ProductFormPage />} />
           <Route path="products/:id/edit" element={<ProductFormPage />} />
           <Route path="products/:id" element={<Navigate to="edit" replace />} />
-          <Route path="product-prices" element={<ComingSoonPage />} />
+          <Route path="product-prices" element={<ProductPricesPage />} />
           <Route path="product-inventory" element={<ProductInventoryPage />} />
           <Route path="categories" element={<CategoriesPage />} />
           <Route path="categories/create" element={<CategoryFormPage />} />
@@ -138,6 +145,7 @@ export default function AppRoutes() {
           <Route path="platform" element={<PlatformHubPage />} />
           <Route path="platform/:module" element={<PlatformDetailPage />} />
           <Route path="*" element={<ComingSoonPage />} />
+          </Route>
         </Route>
       </Routes>
     </Suspense>

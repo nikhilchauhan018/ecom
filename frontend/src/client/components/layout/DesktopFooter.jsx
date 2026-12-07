@@ -1,10 +1,14 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSettings } from '../../hooks/useSettings';
 import { useAppearance } from '../../hooks/useAppearance';
 import { useT } from '../../hooks/useT';
 import { safeHttpUrl } from '../../utils/safeUrl';
 import { safeAppearanceUrl, safeAssetSrc } from '../../../admin/features/appearance/appearanceUtils';
+import {
+  getNewsletterSettings,
+  subscribeStorefrontNewsletter,
+} from '../../../admin/services/api/newsletters';
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -15,6 +19,48 @@ export function DesktopFooter() {
   const settings = useSettings();
   const appearance = useAppearance();
   const { t } = useT();
+
+  const [newsletterMeta, setNewsletterMeta] = useState(null);
+  const [email, setEmail] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    getNewsletterSettings()
+      .then((data) => {
+        if (active) setNewsletterMeta(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSubscribe = async (event) => {
+    event.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      const res = await subscribeStorefrontNewsletter({ email, source: 'footer_form' });
+      const codeNote = res.welcomeDiscountCode ? ` Use code ${res.welcomeDiscountCode} at checkout.` : '';
+      setFeedback({
+        tone: 'success',
+        text: res.alreadySubscribed
+          ? `You're already subscribed!${codeNote}`
+          : `Welcome aboard!${codeNote}`,
+      });
+      setEmail('');
+    } catch (err) {
+      setFeedback({
+        tone: 'error',
+        text: err?.message || 'Unable to subscribe right now.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const storeName = appearance.theme?.storeName || settings.storeName;
   const logoSrc = safeAssetSrc(appearance.theme?.logoUrl || settings.logo?.src || '');
@@ -101,22 +147,53 @@ export function DesktopFooter() {
             </ul>
           </div>
 
-          {/* Column 4: Social & Community */}
+          {/* Column 4: Newsletter & Social */}
           <div className="tw-flex tw-flex-col tw-gap-3">
             <h3 className="tw-text-xs tw-font-bold tw-uppercase tw-tracking-wider tw-text-ink">
-              Connect
+              {newsletterMeta?.signupHeading || 'Stay in the loop'}
             </h3>
-            <p className="tw-text-xs tw-text-muted">
-              Follow our seasonal releases and sustainable style edits.
+            <p className="tw-m-0 tw-text-xs tw-text-muted tw-leading-relaxed">
+              {newsletterMeta?.signupSubtitle || 'Follow our seasonal releases and subscriber-only edits.'}
             </p>
-            <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2 tw-mt-2">
+            <form onSubmit={handleSubscribe} className="tw-flex tw-gap-2" noValidate>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  if (feedback) setFeedback(null);
+                }}
+                placeholder="Enter your email"
+                aria-label="Email address for newsletter"
+                className="tw-flex-1 tw-min-w-0 tw-h-9 tw-rounded-full tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-page)] tw-px-3.5 tw-text-xs tw-text-ink"
+              />
+              <button
+                type="submit"
+                disabled={submitting}
+                className="tw-h-9 tw-px-4 tw-rounded-full tw-border-0 tw-bg-[var(--brand)] tw-text-[var(--brand-contrast)] tw-text-xs tw-font-semibold hover:tw-opacity-90 disabled:tw-opacity-50 tw-shrink-0"
+              >
+                {submitting ? '…' : 'Join'}
+              </button>
+            </form>
+            {feedback && (
+              <p
+                role="status"
+                className={`tw-m-0 tw-text-xs ${
+                  feedback.tone === 'error' ? 'tw-text-[var(--c-danger)]' : 'tw-text-[#176335]'
+                }`}
+              >
+                {feedback.text}
+              </p>
+            )}
+            <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2 tw-mt-1">
               {socialLinks.map((item, idx) => (
                 <a
                   key={item.id || idx}
                   href={item.safeHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="tw-px-3 tw-py-1.5 tw-rounded-full tw-bg-white tw-border tw-border-[var(--c-hair)] tw-text-xs tw-font-medium tw-text-ink hover:tw-bg-[var(--brand)] hover:tw-text-[var(--brand-contrast)] tw-transition-colors"
+                  className="tw-px-3 tw-py-1.5 tw-rounded-full tw-bg-white tw-border tw-border-[var(--c-hair)] tw-text-xs tw-font-medium tw-text-ink hover:tw-bg-[var(--brand)] hover:tw-text-[var(--brand-contrast)] tw-transition-colors tw-no-underline"
                 >
                   {item.platform}
                 </a>

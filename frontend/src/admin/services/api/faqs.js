@@ -309,3 +309,17 @@ export async function bulkDeleteFaqs(ids) {
     .map((f, idx) => ({ ...f, order: idx + 1 }));
   return { deletedCount: before - faqStore.length };
 }
+
+export async function voteFaqHelpful(id, helpful = true) {
+  await delay(60);
+  const idx = faqStore.findIndex((f) => f.id === id);
+  if (idx === -1) return null;
+  const current = faqStore[idx];
+  const updated = {
+    ...current,
+    helpfulYes: helpful ? (current.helpfulYes || 0) + 1 : current.helpfulYes || 0,
+    helpfulNo: !helpful ? (current.helpfulNo || 0) + 1 : current.helpfulNo || 0,
+  };
+  faqStore = faqStore.map((f, i) => (i === idx ? updated : f));
+  return enrichFaq(updated);
+}

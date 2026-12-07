@@ -31,6 +31,7 @@ export const getNotificationPrefs = guarded(api.getNotificationPrefs);
 export const updateNotificationPrefs = guarded(api.updateNotificationPrefs);
 export const listOrders = guarded(api.listOrders);
 export const getOrder = guarded(api.getOrder);
+export const createOrder = guarded(api.createOrder);
 export const listReturns = guarded(api.listReturns);
 export const createReturn = guarded(api.createReturn);
 export const listSessions = guarded(api.listSessions);

@@ -9,6 +9,13 @@ import CartPage from '../features/cart/CartPage';
 import CheckoutPage from '../features/checkout/CheckoutPage';
 
 const StoreSubPage = lazy(() => import('../features/placeholder/StoreSubPage'));
+const CategoriesPage = lazy(() => import('../features/collections/CategoriesPage'));
+const SeasonsPage = lazy(() => import('../features/collections/SeasonsPage'));
+const WishlistPage = lazy(() => import('../features/wishlist/WishlistPage'));
+const BlogListPage = lazy(() => import('../features/blog/BlogListPage'));
+const BlogPostPage = lazy(() => import('../features/blog/BlogPostPage'));
+const FaqsPage = lazy(() => import('../features/faqs/FaqsPage'));
+const CheckoutSuccessPage = lazy(() => import('../features/checkout/CheckoutSuccessPage'));
 const LoginPage = lazy(() => import('../features/auth/LoginPage'));
 const AccountPage = lazy(() => import('../features/account/AccountPage'));
 const ProfilePage = lazy(() => import('../features/account/ProfilePage'));
@@ -31,17 +38,21 @@ export function StoreRoutes() {
         <Route element={<StoreLayout />}>
           <Route index element={<HomePage />} />
           <Route path="shop" element={<ShopPage />} />
-          <Route path="categories" element={<StoreSubPage title="All Categories" />} />
-          <Route path="categories/:slug" element={<StoreSubPage />} />
-          <Route path="seasons" element={<StoreSubPage title="Seasonal Collections" />} />
-          <Route path="seasons/:slug" element={<StoreSubPage />} />
+          <Route path="categories" element={<CategoriesPage />} />
+          <Route path="categories/:slug" element={<CategoriesPage />} />
+          <Route path="seasons" element={<SeasonsPage />} />
+          <Route path="seasons/:slug" element={<SeasonsPage />} />
           <Route path="product/:slug" element={<ProductPage />} />
-          <Route path="wishlist" element={<StoreSubPage title="My Wishlist" />} />
+          <Route path="wishlist" element={<WishlistPage />} />
           <Route path="cart" element={<CartPage />} />
           <Route path="checkout" element={<CheckoutPage />} />
+          <Route path="checkout/success/:orderId" element={<CheckoutSuccessPage />} />
           <Route path="search" element={<ShopPage />} />
 
-          {/* Public */}
+          {/* Public editorial & help */}
+          <Route path="blog" element={<BlogListPage />} />
+          <Route path="blog/:slug" element={<BlogPostPage />} />
+          <Route path="faqs" element={<FaqsPage />} />
           <Route path="login" element={<LoginPage />} />
           <Route path="about" element={<ContentPage pageId="about" />} />
           <Route path="contact" element={<ContentPage pageId="contact" />} />

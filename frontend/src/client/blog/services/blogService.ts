@@ -106,6 +106,13 @@ export async function getPost(id: number): Promise<Result<PostRecord>> {
   return post ? ok(post) : fail('NOT_FOUND', 'This post no longer exists.');
 }
 
+export async function getPublishedPostBySlug(slug: string): Promise<Result<PostRecord>> {
+  await wait();
+  const normalized = String(slug || '').trim().toLowerCase();
+  const post = db.posts.find((p) => p.slug === normalized && p.status === 'published');
+  return post ? ok(post) : fail('NOT_FOUND', 'This article is not available.');
+}
+
 export async function createPost(input: unknown): Promise<Result<PostRecord>> {
   await wait();
   const v = validate(postInputSchema, input);
