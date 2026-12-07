@@ -70,19 +70,27 @@ async function apiRequest(path, { method = 'GET', body, auth = false } = {}) {
     throw new Error('Unable to reach the admin authentication server. Please try again.');
   }
 
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  const isJson = contentType.includes('application/json');
+
   let data = {};
-  try {
-    data = await response.json();
-  } catch {
-    data = {};
+  if (isJson) {
+    try {
+      data = await response.json();
+    } catch {
+      data = {};
+    }
   }
 
   if (response.status === 401 && auth) {
     adminAuthStore.clearSession();
   }
 
-  if (!response.ok) {
-    const err = new Error(data.error || 'Authentication request failed.');
+  if (!response.ok || !isJson) {
+    const fallbackMessage = !isJson
+      ? 'Admin API server is not responding with JSON. Make sure the Django backend is running on port 8000 (or set VITE_API_URL).'
+      : 'Authentication request failed.';
+    const err = new Error(data.error || fallbackMessage);
     err.status = response.status;
     err.retryAfterSec = data.retryAfterSec;
     throw err;
