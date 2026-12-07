@@ -88,7 +88,7 @@ async function apiRequest(path, { method = 'GET', body, auth = false } = {}) {
 
   if (!response.ok || !isJson) {
     const fallbackMessage = !isJson
-      ? 'Admin API server is not responding with JSON. Make sure the Django backend is running on port 8000 (or set VITE_API_URL).'
+      ? 'Service is temporarily unavailable. Please try again shortly.'
       : 'Authentication request failed.';
     const err = new Error(data.error || fallbackMessage);
     err.status = response.status;
