@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     # Local modular domain apps
     "apps.common",
     "apps.admin_auth",
+    "apps.dashboard",
 ]
 
 MIDDLEWARE = [

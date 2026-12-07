@@ -1,4 +1,10 @@
 import { ordersMock } from '../../data/orders.mock';
+import { adminAuthStore } from './adminAuth.js';
+
+const API_ORIGIN =
+  typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL
+    ? String(import.meta.env.VITE_API_URL).replace(/\/$/, '')
+    : '';
 
 const delay = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 120));
 const EXCLUDED_STATUSES = new Set(['cancelled', 'returned']);
@@ -19,6 +25,34 @@ function dayLabel(date) {
 }
 
 export async function getSalesReport({ range = '30d' } = {}) {
+  const token = adminAuthStore.getToken();
+  if (API_ORIGIN && token) {
+    const response = await fetch(
+      `${API_ORIGIN}/api/admin/dashboard/reports?range=${encodeURIComponent(range)}`,
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    );
+    let data = {};
+    try {
+      data = await response.json();
+    } catch {
+      data = {};
+    }
+    if (response.status === 401) {
+      adminAuthStore.clearSession();
+    }
+    if (!response.ok) {
+      const err = new Error(data.error || 'Failed to load sales report.');
+      err.status = response.status;
+      throw err;
+    }
+    return data;
+  }
+
   const sortedOrders = [...ordersMock].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const latestDate = sortedOrders.length ? new Date(sortedOrders[sortedOrders.length - 1].createdAt) : new Date();
   const rangeDays = RANGE_DAYS[range];
