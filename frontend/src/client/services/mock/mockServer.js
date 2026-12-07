@@ -517,6 +517,82 @@ export async function getOrder(id) {
   return clone(order);
 }
 
+export async function createOrder({
+  items,
+  shippingAddress,
+  paymentMethod = 'Cash on delivery',
+  shipping = 0,
+  discount = 0,
+  deliveryEstimate = '3-5 business days',
+} = {}) {
+  await delay();
+  const { bundle } = requireSession();
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new ApiError(422, 'validation_failed', { fieldErrors: { items: 'required' } });
+  }
+  if (!shippingAddress || !String(shippingAddress.line1 || '').trim()) {
+    throw new ApiError(422, 'validation_failed', { fieldErrors: { address: 'required' } });
+  }
+
+  const normalizedItems = items.map((entry, idx) => {
+    const qty = Math.max(1, Math.min(10, Math.floor(Number(entry.qty ?? entry.quantity) || 1)));
+    const price = Math.max(0, Number(entry.price ?? entry.unitPrice) || 0);
+    return {
+      id: `i_${idx + 1}_${randomToken(3)}`,
+      productId: String(entry.productId || entry.id || ''),
+      name: String(entry.name || 'Item').trim().slice(0, 140),
+      variant: String(entry.variant || '').trim().slice(0, 80),
+      qty,
+      price,
+      color: String(entry.color || '#d5dce2').slice(0, 20),
+    };
+  });
+
+  const subtotalCents = normalizedItems.reduce(
+    (sum, item) => sum + Math.round(item.price * 100) * item.qty,
+    0,
+  );
+  const shippingCents = Math.max(0, Math.round((Number(shipping) || 0) * 100));
+  const discountCents = Math.max(0, Math.round((Number(discount) || 0) * 100));
+  const totalCents = Math.max(0, subtotalCents + shippingCents - discountCents);
+
+  const t = now();
+  const placedAt = new Date(t).toISOString();
+  const eta = new Date(t + 4 * 24 * HOUR_MS).toISOString();
+  const nextId = `ORD-${String(t).slice(-6)}`;
+
+  const order = {
+    id: nextId,
+    placedAt,
+    status: 'placed',
+    items: normalizedItems,
+    subtotal: subtotalCents / 100,
+    shipping: shippingCents / 100,
+    discount: discountCents / 100,
+    total: totalCents / 100,
+    paymentMethod: String(paymentMethod || 'Cash on delivery').trim().slice(0, 80),
+    shippingAddress: {
+      fullName: String(shippingAddress.fullName || bundle.user.name || '').trim().slice(0, 100),
+      phone: String(shippingAddress.phone || '').trim().slice(0, 30),
+      line1: String(shippingAddress.line1 || '').trim().slice(0, 140),
+      line2: String(shippingAddress.line2 || '').trim().slice(0, 140),
+      city: String(shippingAddress.city || '').trim().slice(0, 80),
+      state: String(shippingAddress.state || '').trim().slice(0, 80),
+      postalCode: String(shippingAddress.postalCode || '').trim().slice(0, 24),
+      country: String(shippingAddress.country || '').trim().slice(0, 60),
+    },
+    carrier: 'FastShip Express',
+    trackingId: `FS${String(t).slice(-10)}`,
+    eta,
+    deliveryEstimate: String(deliveryEstimate || '3-5 business days').slice(0, 60),
+    timeline: [{ status: 'placed', at: placedAt }],
+  };
+
+  bundle.orders.unshift(order);
+  persist();
+  return clone(order);
+}
+
 export async function listReturns() {
   await delay();
   return clone([...requireSession().bundle.returns].reverse());

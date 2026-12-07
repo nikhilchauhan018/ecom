@@ -1,7 +1,9 @@
+import { useState, useSyncExternalStore } from 'react';
 import Form from 'react-bootstrap/Form';
 import { useNavigate } from 'react-router-dom';
 import Icon from '../ui/Icon';
 import { site } from '../../config/site';
+import { adminAuthStore, logoutAdmin } from '../../services/api/adminAuth';
 
 function IconButton({ icon, label, count, hideOnPhone, onClick }) {
   return (
@@ -17,6 +19,24 @@ function IconButton({ icon, label, count, hideOnPhone, onClick }) {
 
 export default function Topbar({ onToggleNav, theme, onToggleTheme, searchRef }) {
   const navigate = useNavigate();
+  const auth = useSyncExternalStore(adminAuthStore.subscribe, adminAuthStore.getSnapshot);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const activeName = auth.admin?.name || site.owner.name;
+  const activeEmail = auth.admin?.email || site.owner.email;
+  const activeRole = auth.admin?.role || 'owner';
+  const initial = activeName.replace(/[^A-Za-z]/g, '').charAt(0).toUpperCase() || 'A';
+
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await logoutAdmin();
+    } finally {
+      setSigningOut(false);
+      navigate('/ecommerce/login', { replace: true });
+    }
+  };
 
   return (
     <header className="tw-sticky tw-top-0 tw-z-[5] tw-flex tw-h-16 tw-items-center tw-gap-3 tw-bg-topbar tw-px-5 tw-text-white">
@@ -39,15 +59,34 @@ export default function Topbar({ onToggleNav, theme, onToggleTheme, searchRef })
 
       <IconButton icon={theme === 'dark' ? 'sun' : 'moon'} label={theme === 'dark' ? 'Light mode' : 'Dark mode'} onClick={onToggleTheme} />
       <IconButton icon="bell" label="Notifications, 2 unread" count={2} onClick={() => navigate('/ecommerce/notifications')} />
-      <IconButton icon="mail" label="Messages, 10 unread" count={10} hideOnPhone />
-      <IconButton icon="cart" label="New orders, 48" count={48} hideOnPhone />
+      <IconButton icon="mail" label="Contact inquiries" onClick={() => navigate('/ecommerce/contacts')} hideOnPhone />
+      <IconButton icon="cart" label="Orders" onClick={() => navigate('/ecommerce/orders')} hideOnPhone />
 
-      <div className="tw-ml-2 tw-flex tw-items-center tw-gap-[10px]">
-        <div aria-hidden="true" className="tw-grid tw-h-11 tw-w-11 tw-place-items-center tw-rounded-lg tw-bg-gold tw-font-semibold tw-text-gold-ink">{site.owner.name.replace(/[^A-Za-z]/g, '').charAt(0) || 'O'}</div>
-        <div className="tw-hidden tw-leading-[1.3] md:tw-block">
-          <strong>{site.owner.name}</strong><br /><small className="tw-text-[#b4bfd3]">{site.owner.email}</small>
+      {activeRole === 'owner' && (
+        <IconButton
+          icon="shield"
+          label="Manage staff invites"
+          onClick={() => navigate('/ecommerce/platform/users')}
+          hideOnPhone
+        />
+      )}
+
+      <div className="tw-ml-1 tw-flex tw-items-center tw-gap-[10px]">
+        <div aria-hidden="true" className="tw-grid tw-h-10 tw-w-10 tw-place-items-center tw-rounded-lg tw-bg-gold tw-font-semibold tw-text-gold-ink">{initial}</div>
+        <div className="tw-hidden tw-leading-[1.3] lg:tw-block">
+          <strong className="tw-text-sm">{activeName}</strong><br />
+          <small className="tw-text-[#b4bfd3]">{activeEmail}</small>
         </div>
+        <button
+          type="button"
+          onClick={handleSignOut}
+          disabled={signingOut}
+          className="tw-ml-1 tw-inline-flex tw-h-9 tw-cursor-pointer tw-items-center tw-rounded-lg tw-border tw-border-solid tw-border-[#35574d] tw-bg-transparent tw-px-3 tw-text-xs tw-font-medium tw-text-[#dbe3f0] hover:tw-bg-[#183029] hover:tw-text-white disabled:tw-opacity-60"
+        >
+          {signingOut ? 'Signing out…' : 'Sign out'}
+        </button>
       </div>
     </header>
   );
 }
+

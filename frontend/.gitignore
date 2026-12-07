@@ -11,6 +11,18 @@ node_modules
 dist
 dist-ssr
 *.local
+.data
+
+# Python / Django backend
+__pycache__/
+*.py[cod]
+.venv/
+backend/db.sqlite3
+backend/staticfiles/
+backend/.env
+.ruff_cache/
+.pytest_cache/
+.aistudio/
 
 # Editor directories and files
 .vscode/*

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { HeroBanner } from './components/HeroBanner';
+import { HeroSlider } from '../promotions/HeroSlider';
+import { AdBannerSlot } from '../promotions/AdBannerSlot';
 import { SearchLauncher } from './components/SearchLauncher';
 import { CategoryCircles } from './components/CategoryCircles';
 import { SeasonCollections } from './components/SeasonCollections';
@@ -11,7 +12,8 @@ import { buildHomeJsonLd, safeJsonLd } from '../../utils/seo';
 
 /**
  * Customer-facing Storefront Home page (mobile-first).
- * Dynamically orders and toggles sections from Admin Appearance -> Homepage Layout.
+ * Dynamically orders and toggles sections from Admin Appearance -> Homepage Layout,
+ * and surfaces published Sliders & Ads from Admin Promotions.
  */
 export function HomePage() {
   const settings = useSettings();
@@ -59,29 +61,38 @@ export function HomePage() {
 
   const renderSection = (section) => {
     if (section.key === 'hero') {
-      return criticalData?.hero ? <HeroBanner key={section.id} hero={criticalData.hero} /> : null;
+      return (
+        <HeroSlider
+          key={section.id}
+          placement="home_hero_slider"
+          fallbackHero={criticalData?.hero || null}
+        />
+      );
     }
     if (section.key === 'search') {
       return <SearchLauncher key={section.id} />;
     }
     if (section.key === 'categories') {
       return criticalData?.categories ? (
-        <div key={section.id} className="tw-w-full tw-max-w-md lg:tw-max-w-7xl tw-mx-auto lg:tw-px-8">
+        <div key={section.id} className="tw-w-full tw-max-w-md lg:tw-max-w-7xl tw-mx-auto tw-px-4 lg:tw-px-8 tw-flex tw-flex-col tw-gap-5 lg:tw-gap-8">
           <CategoryCircles categories={criticalData.categories} />
+          <AdBannerSlot placement="home_after_categories" />
         </div>
       ) : null;
     }
     if (section.key === 'seasons') {
       return criticalData?.seasons ? (
-        <div key={section.id} className="tw-w-full tw-max-w-md lg:tw-max-w-7xl tw-mx-auto lg:tw-px-8">
+        <div key={section.id} className="tw-w-full tw-max-w-md lg:tw-max-w-7xl tw-mx-auto tw-px-4 lg:tw-px-8 tw-flex tw-flex-col tw-gap-5 lg:tw-gap-8">
           <SeasonCollections seasons={criticalData.seasons} />
+          <AdBannerSlot placement="home_season_promo" />
         </div>
       ) : null;
     }
     if (section.key === 'new_arrivals') {
       return (
-        <div key={section.id} className="tw-w-full tw-max-w-md lg:tw-max-w-7xl tw-mx-auto lg:tw-px-8">
+        <div key={section.id} className="tw-w-full tw-max-w-md lg:tw-max-w-7xl tw-mx-auto tw-px-4 lg:tw-px-8 tw-flex tw-flex-col tw-gap-5 lg:tw-gap-8">
           <NewArrivals products={products || []} isLoading={loadingProducts} />
+          <AdBannerSlot placement="home_after_new_arrivals" />
         </div>
       );
     }

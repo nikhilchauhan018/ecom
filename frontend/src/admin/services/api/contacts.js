@@ -190,3 +190,52 @@ export async function updateContactSettings(patch) {
 
   return delay({ ...contactSettingsMock });
 }
+
+export async function submitContactInquiry({
+  name,
+  email,
+  phone = '',
+  topic = 'general',
+  orderNumber = '',
+  subject,
+  message,
+} = {}) {
+  const cleanName = String(name || '').trim();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanSubject = String(subject || '').trim();
+  const cleanMessage = String(message || '').trim();
+
+  if (cleanName.length < 2) throw new Error('Please enter your name.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    throw new Error('Please enter a valid email address.');
+  }
+  if (cleanSubject.length < 3) throw new Error('Please enter a short subject.');
+  if (cleanMessage.length < 8) throw new Error('Please write at least a brief message (8+ characters).');
+
+  const safeTopic = CONTACT_TOPIC_LABELS[topic] ? topic : 'general';
+  const now = new Date().toISOString();
+  const created = {
+    id: `msg-${Date.now().toString().slice(-5)}`,
+    name: cleanName.slice(0, 100),
+    email: cleanEmail.slice(0, 140),
+    phone: String(phone || '').trim().slice(0, 30),
+    topic: safeTopic,
+    orderNumber: String(orderNumber || '').trim().slice(0, 40),
+    subject: cleanSubject.slice(0, 160),
+    message: cleanMessage.slice(0, 2000),
+    priority: safeTopic === 'order' || safeTopic === 'return' ? 'high' : 'normal',
+    status: 'unread',
+    replies: [],
+    notes: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  contactsMock.unshift(created);
+  return delay({
+    contact: cloneContact(created),
+    autoReply: contactSettingsMock.autoReplyEnabled ? contactSettingsMock.autoReplyMessage : '',
+    responseSla: contactSettingsMock.responseSla || '',
+  });
+}
+

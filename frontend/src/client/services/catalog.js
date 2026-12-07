@@ -112,11 +112,37 @@ export async function getRelatedProducts(slug, limit = 4) {
 }
 
 /**
- * Resolves cart line ids to storefront products.
+ * Returns all catalog + new-arrival products deduplicated with major-unit prices.
+ * @returns {Promise<import('../types/home').Product[]>}
+ */
+export async function getAllStorefrontProducts() {
+  const settings = await getSettings();
+  const seen = new Set();
+  const combined = [...catalogProducts, ...mockHomeData.newArrivals];
+  const results = [];
+  for (const product of combined) {
+    const key = String(product.id);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    results.push({
+      ...product,
+      price: typeof product.priceMinor === 'number'
+        ? fromMinor(product.priceMinor, settings.currency)
+        : Number(product.price) || 0,
+      compareAtPrice: typeof product.compareAtMinor === 'number'
+        ? fromMinor(product.compareAtMinor, settings.currency)
+        : product.compareAtPrice || null,
+    });
+  }
+  return results;
+}
+
+/**
+ * Resolves cart/wishlist line ids to storefront products with normalized prices.
  * @param {(string|number)[]} ids
  * @returns {Promise<import('../types/home').Product[]>}
  */
 export async function getProductsByIds(ids = []) {
-  const allProducts = [...catalogProducts, ...mockHomeData.newArrivals];
+  const allProducts = await getAllStorefrontProducts();
   return ids.map((id) => allProducts.find((product) => String(product.id) === String(id))).filter(Boolean);
 }

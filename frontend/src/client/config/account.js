@@ -37,6 +37,8 @@ export const ACCOUNT_SECTIONS = [
     id: 'help',
     titleKey: 'account.sections.help',
     items: [
+      { id: 'faqs', labelKey: 'account.menu.faqs', to: ROUTES.FAQS, icon: 'info' },
+      { id: 'blog', labelKey: 'account.menu.blog', to: ROUTES.BLOG, icon: 'file-text' },
       { id: 'contact', labelKey: 'account.menu.contact', to: ROUTES.CONTACT, icon: 'phone' },
       { id: 'whatsapp', labelKey: 'account.menu.whatsapp', external: 'whatsapp', icon: 'message-circle' },
       { id: 'about', labelKey: 'account.menu.about', to: ROUTES.ABOUT, icon: 'info' },

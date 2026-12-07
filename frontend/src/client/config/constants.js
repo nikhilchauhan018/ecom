@@ -18,6 +18,10 @@ export const ROUTES = {
   SEASONS: '/seasons',
   WISHLIST: '/wishlist',
   CART: '/cart',
+  CHECKOUT: '/checkout',
+  CHECKOUT_SUCCESS: '/checkout/success',
+  BLOG: '/blog',
+  FAQS: '/faqs',
   ACCOUNT: '/account',
   LOGIN: '/login',
   ACCOUNT_PROFILE: '/account/profile',
@@ -41,6 +45,7 @@ export const ROUTES = {
 export const addressEditRoute = (id) => `/account/addresses/${encodeURIComponent(id)}`;
 export const orderRoute = (id) => `/orders/${encodeURIComponent(id)}`;
 export const returnRequestRoute = (orderId) => `/returns/new?order=${encodeURIComponent(orderId)}`;
+export const checkoutSuccessRoute = (orderId) => `/checkout/success/${encodeURIComponent(orderId)}`;
 
 /** Builds the tracking route for an order. */
 export const orderTrackRoute = (orderId) => `/orders/${encodeURIComponent(orderId)}/track`;

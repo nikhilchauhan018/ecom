@@ -8,8 +8,20 @@ import { Icon } from '../../../components/ui/Icon';
  * Order summary with live cart quantity controls. Delivery and tax remain unpriced until supported.
  * @param {{ lines: { id: string, name: string, quantity: number, lineTotal: number, image?: object, variant?: string }[], total: number, itemCount: number, settings: object, onQuantityChange: (id: string, quantity: number) => void, onRemove: (id: string) => void }} props
  */
-export function OrderSummary({ lines, total, itemCount, settings, onQuantityChange, onRemove }) {
+export function OrderSummary({
+  lines,
+  subtotal,
+  discount = 0,
+  couponCode = '',
+  total,
+  itemCount,
+  settings,
+  onQuantityChange,
+  onRemove,
+  onRemoveCoupon,
+}) {
   const { t } = useT();
+  const displaySubtotal = subtotal ?? total;
   return (
     <section className="sf-summary" aria-labelledby="sf-summary-title">
       <div className="sf-summary-heading">
@@ -64,7 +76,24 @@ export function OrderSummary({ lines, total, itemCount, settings, onQuantityChan
         ))}
       </ul>
       <dl className="sf-summary-breakdown">
-        <div><dt>{t('cart.subtotal')}</dt><dd>{formatMoney(total, settings)}</dd></div>
+        <div><dt>{t('cart.subtotal')}</dt><dd>{formatMoney(displaySubtotal, settings)}</dd></div>
+        {discount > 0 && (
+          <div className="tw-text-[#176335]">
+            <dt className="tw-flex tw-items-center tw-gap-2">
+              <span>{couponCode ? `Discount (${couponCode})` : 'Discount'}</span>
+              {onRemoveCoupon && (
+                <button
+                  type="button"
+                  onClick={onRemoveCoupon}
+                  className="tw-border-0 tw-bg-transparent tw-p-0 tw-text-xs tw-underline tw-text-[var(--c-muted)] hover:tw-text-[var(--c-ink)]"
+                >
+                  Remove
+                </button>
+              )}
+            </dt>
+            <dd>-{formatMoney(discount, settings)}</dd>
+          </div>
+        )}
         <div><dt>{t('cart.delivery')}</dt><dd>{t('checkout.notCalculated')}</dd></div>
         <div><dt>{t('checkout.tax')}</dt><dd>{t('checkout.notCalculated')}</dd></div>
         <div className="sf-summary-total"><dt>{t('cart.total')}</dt><dd>{formatMoney(total, settings)}</dd></div>

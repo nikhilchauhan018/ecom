@@ -206,3 +206,27 @@ export async function bulkDeleteAds(ids) {
   }
   return delay({ deleted });
 }
+
+export async function listPublishedAdsByPlacement(placement) {
+  const slot = String(placement || '').trim();
+  const data = adsMock
+    .filter((item) => item.status === 'published' && (!slot || item.placement === slot))
+    .sort((left, right) => (Number(left.priority) || 1) - (Number(right.priority) || 1))
+    .map(cloneAd);
+  return delay(data);
+}
+
+export async function recordAdImpression(id) {
+  const target = adsMock.find((item) => item.id === String(id));
+  if (!target) return null;
+  target.impressions = (Number(target.impressions) || 0) + 1;
+  return cloneAd(target);
+}
+
+export async function recordAdClick(id) {
+  const target = adsMock.find((item) => item.id === String(id));
+  if (!target) return null;
+  target.clicks = (Number(target.clicks) || 0) + 1;
+  return cloneAd(target);
+}
+

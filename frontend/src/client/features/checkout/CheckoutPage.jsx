@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { getProductsByIds } from '../../services/catalog.js';
-import { listAddresses, saveAddress } from '../../services/account';
+import { createOrder, listAddresses, saveAddress } from '../../services/account';
 import { cartStore } from '../../stores/cartStore';
 import { useAuth } from '../../hooks/useAuth';
 import { useSettings } from '../../hooks/useSettings';
@@ -22,6 +22,13 @@ import {
   resolveSelectedId,
 } from './checkoutUtils.js';
 import { addLocalAddress, readLocalAddresses, updateLocalAddress } from './localAddresses.js';
+import { buildClientOrder, saveCheckoutReceipt } from './localOrders.js';
+import {
+  calculateCouponDiscount,
+  recordDiscountUsage,
+  validateDiscountCode,
+} from '../../../admin/services/api/discounts';
+import { CART_CONFIG } from '../../data/cart.mock';
 import { useLocationConfig } from '../../hooks/useLocationServiceability';
 import { checkLocationServiceability } from '../../../admin/features/locations/locationUtils';
 import { ComingSoonNoticeCard } from '../locations/DeliveryAvailabilityBox';
@@ -32,11 +39,19 @@ import '../../styles/checkout.css';
  * an order or payment is never reported as successful without backend support.
  */
 export function CheckoutPage() {
+  const navigate = useNavigate();
   const settings = useSettings();
   const { t } = useT();
   const { isAuthenticated, status: authStatus } = useAuth();
 
   const items = useSyncExternalStore(cartStore.subscribe, cartStore.getSnapshot, cartStore.getServerSnapshot);
+  const appliedCoupon = useSyncExternalStore(
+    cartStore.subscribe,
+    cartStore.getCouponSnapshot,
+    cartStore.getCouponServerSnapshot,
+  );
+  const [couponInput, setCouponInput] = useState('');
+  const [couponMessage, setCouponMessage] = useState('');
   const [catalog, setCatalog] = useState({ items: null, products: [], error: false });
   const [catalogRetry, setCatalogRetry] = useState(0);
   useEffect(() => {
@@ -50,6 +65,11 @@ export function CheckoutPage() {
   const productsReady = catalog.items === items;
   const lines = useMemo(() => buildLines(items, catalog.products), [items, catalog.products]);
   const totals = useMemo(() => calculateTotals(lines), [lines]);
+  const couponDiscount = useMemo(
+    () => (appliedCoupon ? calculateCouponDiscount(appliedCoupon, totals.subtotal) : 0),
+    [appliedCoupon, totals.subtotal],
+  );
+  const payableTotal = Math.max(0, Number((totals.subtotal - couponDiscount).toFixed(2)));
   const hasUnavailableItems = productsReady && lines.length < items.length;
 
   const [addresses, setAddresses] = useState([]);
@@ -117,6 +137,7 @@ export function CheckoutPage() {
   const [addressDraft, setAddressDraft] = useState(null);
   const [payment, setPayment] = useState('cash');
   const [notice, setNotice] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
   const effectivePayment = codDisallowed && payment === 'cash' ? 'online' : payment;
 
   const chooseAddress = (id) => { setSelectedId(id); setNotice(null); };
@@ -159,10 +180,10 @@ export function CheckoutPage() {
     closeAddressDialog();
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-    if (!lines.length) return;
-    if (!activeId) {
+    if (submitting || !lines.length) return;
+    if (!activeId || !selectedAddress) {
       setNotice({ tone: 'error', text: t('checkout.addressRequired') });
       return;
     }
@@ -173,10 +194,86 @@ export function CheckoutPage() {
       });
       return;
     }
-    setNotice({
-      tone: 'warning',
-      text: effectivePayment === 'online' ? t('checkout.onlineUnavailable') : t('checkout.demoNotice'),
-    });
+
+    setSubmitting(true);
+    setNotice(null);
+
+    const paymentLabel = effectivePayment === 'online' ? t('checkout.online') : t('checkout.cash');
+    const deliveryEstimate = deliveryVerdict?.deliveryDays || '3-5 business days';
+
+    try {
+      let placedOrder;
+      if (isAuthenticated) {
+        placedOrder = await createOrder({
+          items: lines.map((line) => ({
+            productId: line.id,
+            name: line.name,
+            variant: line.variant,
+            qty: line.quantity,
+            price: line.unitPrice,
+            color: line.image?.color,
+          })),
+          shippingAddress: selectedAddress,
+          paymentMethod: paymentLabel,
+          shipping: 0,
+          discount: couponDiscount,
+          deliveryEstimate,
+        });
+      } else {
+        placedOrder = buildClientOrder({
+          lines,
+          shippingAddress: selectedAddress,
+          paymentMethod: paymentLabel,
+          subtotal: totals.subtotal,
+          shipping: 0,
+          discount: couponDiscount,
+          total: payableTotal,
+          deliveryEstimate,
+          isGuest: true,
+        });
+      }
+
+      if (appliedCoupon?.code) {
+        await recordDiscountUsage(appliedCoupon.code);
+      }
+      saveCheckoutReceipt(placedOrder);
+      cartStore.clear();
+      navigate(`${ROUTES.CHECKOUT_SUCCESS}/${encodeURIComponent(placedOrder.id)}`, {
+        replace: true,
+        state: { order: placedOrder },
+      });
+    } catch {
+      setNotice({
+        tone: 'error',
+        text: 'We could not place your order right now. Please try again.',
+      });
+      setSubmitting(false);
+    }
+  };
+
+  const handleApplyCoupon = async () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
+    const result = await validateDiscountCode(code, totals.subtotal);
+    if (result.valid) {
+      cartStore.setCoupon(result.coupon);
+      setCouponMessage(result.message);
+      setCouponInput('');
+      return;
+    }
+    const fallback = CART_CONFIG.coupons.find((item) => item.code === code);
+    if (fallback) {
+      cartStore.setCoupon({
+        code: fallback.code,
+        name: fallback.code,
+        type: 'percentage',
+        value: fallback.percent,
+      });
+      setCouponMessage(`Coupon ${fallback.code} applied (${fallback.percent}% off).`);
+      setCouponInput('');
+      return;
+    }
+    setCouponMessage(result.error || 'Invalid coupon code.');
   };
 
   const updateQuantity = (id, quantity) => {
@@ -367,17 +464,54 @@ export function CheckoutPage() {
           )}
           <OrderSummary
             lines={lines}
-            total={totals.total}
+            subtotal={totals.subtotal}
+            discount={couponDiscount}
+            couponCode={appliedCoupon?.code || ''}
+            total={payableTotal}
             itemCount={totals.itemCount}
             settings={settings}
             onQuantityChange={updateQuantity}
             onRemove={(id) => cartStore.removeItem(id)}
+            onRemoveCoupon={() => {
+              cartStore.clearCoupon();
+              setCouponMessage('');
+            }}
           />
+          {!appliedCoupon && (
+            <div className="tw-mt-3 tw-flex tw-gap-2">
+              <input
+                type="text"
+                value={couponInput}
+                onChange={(event) => {
+                  setCouponInput(event.target.value);
+                  if (couponMessage) setCouponMessage('');
+                }}
+                placeholder="Have a promo code? (e.g. WELCOME10)"
+                aria-label="Promo code"
+                className="tw-flex-1 tw-h-10 tw-rounded-xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-page)] tw-px-3 tw-text-xs tw-text-[var(--c-ink)]"
+              />
+              <button
+                type="button"
+                onClick={handleApplyCoupon}
+                className="tw-h-10 tw-px-4 tw-rounded-xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-card)] tw-text-xs tw-font-semibold tw-text-[var(--c-ink)] hover:tw-bg-[var(--c-hair)]"
+              >
+                Apply
+              </button>
+            </div>
+          )}
+          {couponMessage && (
+            <p className="tw-m-0 tw-mt-1.5 tw-text-xs tw-text-[var(--c-muted)]" role="status">
+              {couponMessage}
+            </p>
+          )}
           {notice && <Notice tone={notice.tone} className="sf-checkout-notice">{notice.text}</Notice>}
-          <button type="submit" className="sf-place-order" disabled={checkoutBlocked}>
-            {checkoutBlocked ? 'Coming Soon to This Location' : t('checkout.placeOrder')}
+          <button type="submit" className="sf-place-order" disabled={checkoutBlocked || submitting}>
+            {checkoutBlocked
+              ? 'Coming Soon to This Location'
+              : submitting
+                ? 'Placing order…'
+                : t('checkout.placeOrder')}
           </button>
-          <p className="sf-checkout-preview-note">{t('checkout.previewOnly')}</p>
           <Link className="sf-checkout-back" to={ROUTES.CART}>{t('checkout.backToCart')}</Link>
         </aside>
       </form>

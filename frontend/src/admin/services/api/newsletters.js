@@ -307,3 +307,47 @@ export async function updateNewsletterSettings(payload) {
   };
   return { ...settingsStore };
 }
+
+export async function subscribeStorefrontNewsletter({
+  email,
+  name = '',
+  source = 'footer_form',
+} = {}) {
+  await delay(130);
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    throw new Error('Please enter a valid email address.');
+  }
+
+  const existing = subscriberStore.find((s) => s.email.toLowerCase() === cleanEmail);
+  if (existing) {
+    if (existing.status !== 'subscribed') {
+      existing.status = 'subscribed';
+      existing.subscribedAt = new Date().toISOString();
+    }
+    return {
+      subscribed: true,
+      alreadySubscribed: true,
+      subscriber: cloneSub(existing),
+      welcomeDiscountCode: settingsStore.welcomeDiscountCode || '',
+    };
+  }
+
+  const created = {
+    id: `sub-${nextSubNum++}`,
+    email: cleanEmail,
+    name: String(name || '').trim().slice(0, 100),
+    status: 'subscribed',
+    source: String(source || 'footer_form'),
+    tags: ['storefront'],
+    subscribedAt: new Date().toISOString(),
+  };
+  subscriberStore = [created, ...subscriberStore];
+  return {
+    subscribed: true,
+    alreadySubscribed: false,
+    subscriber: cloneSub(created),
+    welcomeDiscountCode: settingsStore.welcomeDiscountCode || '',
+  };
+}
+
