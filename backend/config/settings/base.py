@@ -84,15 +84,33 @@ WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
 # Database — Neon / Supabase PostgreSQL via DATABASE_URL, SQLite fallback for local dev
-DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+def _normalize_database_url(raw: str) -> str:
+    cleaned = raw.strip().strip('"').strip("'")
+    for scheme in ("postgresql://", "postgres://"):
+        if scheme in cleaned:
+            return cleaned[cleaned.index(scheme) :].split()[0].strip('"').strip("'")
+    return cleaned
+
+
+DATABASE_URL = _normalize_database_url(os.environ.get("DATABASE_URL", ""))
 if DATABASE_URL:
-    DATABASES = {
-        "default": dj_database_url.parse(
-            DATABASE_URL,
-            conn_max_age=60,
-            conn_health_checks=True,
-        )
-    }
+    is_pooled = "-pooler." in DATABASE_URL or "pooler.supabase.com" in DATABASE_URL
+    db_config = dj_database_url.parse(
+        DATABASE_URL,
+        conn_max_age=0 if is_pooled else 60,
+        conn_health_checks=True,
+        ssl_require=True,
+    )
+    if is_pooled:
+        db_config["DISABLE_SERVER_SIDE_CURSORS"] = True
+    db_options = dict(db_config.get("OPTIONS") or {})
+    db_options.setdefault("connect_timeout", 15)
+    db_options.setdefault("keepalives", 1)
+    db_options.setdefault("keepalives_idle", 30)
+    db_options.setdefault("keepalives_interval", 10)
+    db_options.setdefault("keepalives_count", 5)
+    db_config["OPTIONS"] = db_options
+    DATABASES = {"default": db_config}
 else:
     DATABASES = {
         "default": {
@@ -101,8 +119,19 @@ else:
         }
     }
 
-# Cache — Upstash Redis via REDIS_URL, LocMem fallback for local dev
-REDIS_URL = os.environ.get("REDIS_URL", "").strip()
+# Cache — Upstash Redis via REDIS_URL (must be TCP redis:// or rediss://, NOT https:// REST URL)
+def _normalize_redis_url(raw: str) -> str:
+    cleaned = raw.strip().strip('"').strip("'")
+    if "rediss://" in cleaned:
+        return cleaned[cleaned.index("rediss://") :].split()[0].strip('"').strip("'")
+    if "redis://" in cleaned:
+        return cleaned[cleaned.index("redis://") :].split()[0].strip('"').strip("'")
+    if cleaned.startswith("unix://"):
+        return cleaned
+    return ""
+
+
+REDIS_URL = _normalize_redis_url(os.environ.get("REDIS_URL", ""))
 if REDIS_URL:
     CACHES = {
         "default": {
