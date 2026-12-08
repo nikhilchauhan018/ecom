@@ -1,0 +1,9 @@
+"""Django AppConfig for the Ecommerce domain app."""
+
+from django.apps import AppConfig
+
+
+class EcommerceConfig(AppConfig):
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "apps.ecommerce"
+    verbose_name = "Ecommerce Operations"

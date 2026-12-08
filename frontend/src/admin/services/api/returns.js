@@ -1,16 +1,20 @@
-import { returnsMock } from '../../data/returns.mock';
+import { buildQueryString, ecommerceRequest } from './ecommerceClient';
 
-const delay = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 120));
-
-export async function listReturns({ search = '', status = '' } = {}) {
-  const query = String(search).trim().toLowerCase();
-  const data = returnsMock.filter((returnItem) => {
-    const searchable = `${returnItem.id} ${returnItem.orderNumber} ${returnItem.customer.name} ${returnItem.customer.email} ${returnItem.reason}`.toLowerCase();
-    return (!query || searchable.includes(query)) && (!status || returnItem.status === status);
-  });
-  return delay({ data, meta: { total: data.length } });
+export function listReturns({ search = '', status = '' } = {}) {
+  return ecommerceRequest(`/returns${buildQueryString({ search, status })}`);
 }
 
-export async function getReturn(id) {
-  return delay(returnsMock.find((returnItem) => returnItem.id === String(id)) ?? null);
+export function getReturn(id) {
+  return ecommerceRequest(`/returns/${encodeURIComponent(id)}`, { allowNotFoundNull: true });
+}
+
+export function createReturn(payload) {
+  return ecommerceRequest('/returns', { method: 'POST', body: payload });
+}
+
+export function updateReturnStatus(id, { status, adminNote = '' }) {
+  return ecommerceRequest(`/returns/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: { status, adminNote },
+  });
 }
