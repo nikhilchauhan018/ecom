@@ -17,18 +17,21 @@ function Row({ row, first }) {
 }
 
 export default function SecurityOverview({ data }) {
-  const cols = [['Access', data.access], ['Protection', data.protection], ['Audit log', data.audit]];
+  const cols = [['Access', data.access || []], ['Protection', data.protection || []], ['Audit log', data.audit || []]];
 
   return (
     <section aria-label="Security">
       <div className="tw-mb-[14px] tw-flex tw-items-center tw-gap-2">
         <h2 className="tw-text-[15px] tw-font-semibold">Security</h2>
-        <span className="tw-rounded-full tw-bg-page tw-px-2 tw-py-0.5 tw-text-[11px] tw-font-medium tw-text-muted">Demo data</span>
       </div>
       <div className="tw-grid tw-grid-cols-1 tw-gap-4 lg:tw-grid-cols-3">
         {cols.map(([title, rows]) => (
           <Card key={title} title={title}>
-            {rows.map((r, i) => <Row key={`${title}-${r.label}`} row={r} first={!i} />)}
+            {rows.length === 0 ? (
+              <p className="tw-m-0 tw-py-3 tw-text-sm tw-text-muted">No entries recorded yet.</p>
+            ) : (
+              rows.map((r, i) => <Row key={`${title}-${r.label}-${i}`} row={r} first={!i} />)
+            )}
           </Card>
         ))}
       </div>

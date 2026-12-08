@@ -330,9 +330,13 @@ def _compute_dashboard_summary() -> dict:
 
     # 5. Activity Logs
     activity = []
-    for log in AdminActivityLog.objects.all()[:6]:
+    for log in AdminActivityLog.objects.select_related("actor_admin").all()[:6]:
+        actor_name = log.actor_admin.name if log.actor_admin else (
+            "System" if log.actor_type == ActivityActorType.SYSTEM else log.actor_type.capitalize()
+        )
         item: dict = {
             "actor": log.actor_type,
+            "actorName": actor_name,
             "text": log.action_text,
             "when": format_relative_time(log.created_at, now),
         }

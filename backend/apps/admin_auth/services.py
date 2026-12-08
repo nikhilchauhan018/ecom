@@ -145,6 +145,28 @@ def _issue_session(
     )
 
 
+def _log_auth_activity(
+    *,
+    admin: AdminUser,
+    action_text: str,
+    reference_code: str = "",
+) -> None:
+    """Persist a real audit event in AdminActivityLog and invalidate Dashboard cache."""
+    from apps.dashboard.models import ActivityActorType
+    from apps.dashboard.services import record_admin_activity
+
+    actor_type = (
+        ActivityActorType.OWNER if admin.role == AdminRole.OWNER else ActivityActorType.STAFF
+    )
+    record_admin_activity(
+        action_text=action_text,
+        actor_type=actor_type,
+        actor_admin=admin,
+        reference_code=reference_code,
+        category="auth",
+    )
+
+
 def claim_store_owner(
     *,
     name: str,
@@ -214,6 +236,7 @@ def claim_store_owner(
 
     invalidate_owner_status_cache()
     clear_failures(rate_bucket)
+    _log_auth_activity(admin=owner, action_text="claimed Store Owner access")
     return _issue_session(owner, ip_address=client_ip, user_agent=user_agent)
 
 
@@ -305,6 +328,7 @@ def register_invited_staff(
         invite.save(update_fields=["used_at", "used_by_email", "updated_at"])
 
     clear_failures(rate_bucket)
+    _log_auth_activity(admin=staff_admin, action_text="activated invited staff account")
     return _issue_session(staff_admin, ip_address=client_ip, user_agent=user_agent)
 
 
@@ -361,6 +385,7 @@ def authenticate_admin(
     clear_failures(rate_bucket)
     admin.last_login_at = timezone.now()
     admin.save(update_fields=["last_login_at", "updated_at"])
+    _log_auth_activity(admin=admin, action_text="logged in")
 
     return _issue_session(admin, ip_address=client_ip, user_agent=user_agent)
 
@@ -378,6 +403,11 @@ def issue_staff_invite(*, owner: AdminUser, email: str, role: str) -> InviteIssu
         code_hash=sha256_hex(raw_code),
         created_by=owner,
         expires_at=expires_at,
+    )
+    _log_auth_activity(
+        admin=owner,
+        action_text=f"issued {role} invite",
+        reference_code=email,
     )
     return InviteIssueResult(invite_code=raw_code, invite=invite)
 
