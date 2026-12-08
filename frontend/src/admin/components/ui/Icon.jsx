@@ -33,6 +33,10 @@ const PATHS = {
   sliders: 'M4 6h16M4 12h16M4 18h16M8 4v4M16 10v4M11 16v4',
   returnBox: 'M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 010 11H11',
   arrowLeft: 'M19 12H5M11 6l-6 6 6 6',
+  user: 'M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 11a4 4 0 100-8 4 4 0 000 8z',
+  camera: 'M4 8h3l2-3h6l2 3h3a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2v-8a2 2 0 012-2zM12 17a3.5 3.5 0 100-7 3.5 3.5 0 000 7z',
+  lock: 'M6 11h12a2 2 0 012 2v6a2 2 0 01-2 2H6a2 2 0 01-2-2v-6a2 2 0 012-2zM8 11V8a4 4 0 118 0v3',
+  checkCircle: 'M12 22a10 10 0 100-20 10 10 0 000 20zM9 12l2 2 4-4',
 };
 
 export default function Icon({ name, size = 20, ...rest }) {

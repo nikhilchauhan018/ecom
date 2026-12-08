@@ -65,6 +65,16 @@ def normalize_invite_code(code: str) -> str:
     return code.strip().upper()
 
 
+def _split_name_parts(full_name: str) -> tuple[str, str]:
+    cleaned = " ".join((full_name or "").strip().split())
+    if not cleaned:
+        return "", ""
+    parts = cleaned.split(" ", 1)
+    if len(parts) == 1:
+        return parts[0][:40], ""
+    return parts[0][:40], parts[1][:40]
+
+
 def generate_invite_code() -> str:
     """Generate a 128-bit single-use Owner Invite Code formatted as INV-XXXX-XXXX-XXXX-XXXX."""
     hex_body = secrets.token_hex(8).upper()
@@ -219,8 +229,11 @@ def claim_store_owner(
                     "Store Owner account is already claimed. Public admin registration is locked.",
                     status_code=403,
                 )
+            first_name, last_name = _split_name_parts(name)
             owner = AdminUser(
                 name=name,
+                first_name=first_name,
+                last_name=last_name,
                 email=email,
                 role=AdminRole.OWNER,
                 status=AdminStatus.ACTIVE,
@@ -313,8 +326,11 @@ def register_invited_staff(
                 status_code=409,
             )
 
+        first_name, last_name = _split_name_parts(name)
         staff_admin = AdminUser(
             name=name,
+            first_name=first_name,
+            last_name=last_name,
             email=email,
             role=invite.role,
             status=AdminStatus.ACTIVE,

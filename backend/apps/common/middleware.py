@@ -18,7 +18,8 @@ class RequestShieldMiddleware:
         path = request.path
 
         if path.startswith("/api/"):
-            is_auth_path = path.startswith("/api/admin/auth/")
+            is_avatar_upload = path.rstrip("/") == "/api/admin/auth/profile/avatar"
+            is_auth_path = path.startswith("/api/admin/auth/") and not is_avatar_upload
             limit = self.max_auth_bytes if is_auth_path else self.max_api_bytes
 
             # Check declared Content-Length header first (avoids reading huge streams)
@@ -34,8 +35,9 @@ class RequestShieldMiddleware:
                     return JsonResponse({"error": "Invalid Content-Length header."}, status=400)
 
             # Enforce JSON content type for mutating auth requests with a body
+            # (avatar endpoint accepts multipart/form-data image uploads)
             if (
-                path.startswith("/api/admin/auth/")
+                is_auth_path
                 and request.method in ("POST", "PUT", "PATCH")
                 and content_length
                 and int(content_length) > 0

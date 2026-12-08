@@ -54,11 +54,20 @@ export default function PlatformDetailPage() {
           <p className="tw-mt-1 tw-text-sm tw-text-muted">{meta.description}</p>
         </div>
 
-        <Link to="/ecommerce/platform">
-          <Button type="button" variant="brandOutline">
-            <Icon name="arrowLeft" size={15} /> All Platform Tools
-          </Button>
-        </Link>
+        <div className="tw-flex tw-items-center tw-gap-2.5">
+          {module === 'users' && (
+            <Link to="/ecommerce/platform/users/profile">
+              <Button type="button" variant="primary">
+                <Icon name="user" size={15} /> My Profile
+              </Button>
+            </Link>
+          )}
+          <Link to="/ecommerce/platform">
+            <Button type="button" variant="brandOutline">
+              <Icon name="arrowLeft" size={15} /> All Platform Tools
+            </Button>
+          </Link>
+        </div>
       </header>
 
       {module === 'roles' && <RolesPermissionsView />}

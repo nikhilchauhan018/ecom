@@ -65,6 +65,7 @@ const SettingsHubPage = lazy(() => import('../features/settings/SettingsHubPage'
 const SettingDetailPage = lazy(() => import('../features/settings/SettingDetailPage'));
 const PlatformHubPage = lazy(() => import('../features/platform/PlatformHubPage'));
 const PlatformDetailPage = lazy(() => import('../features/platform/PlatformDetailPage'));
+const AdminProfilePage = lazy(() => import('../features/profile/AdminProfilePage'));
 
 export default function AppRoutes() {
   return (
@@ -143,7 +144,9 @@ export default function AppRoutes() {
           <Route path="settings" element={<SettingsHubPage />} />
           <Route path="settings/:section" element={<SettingDetailPage />} />
           <Route path="platform" element={<PlatformHubPage />} />
+          <Route path="platform/users/profile" element={<AdminProfilePage />} />
           <Route path="platform/:module" element={<PlatformDetailPage />} />
+          <Route path="profile" element={<AdminProfilePage />} />
           <Route path="*" element={<ComingSoonPage />} />
           </Route>
         </Route>

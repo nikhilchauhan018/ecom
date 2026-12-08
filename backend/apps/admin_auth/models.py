@@ -33,7 +33,13 @@ class AdminUser(UUIDTimeStampedModel):
     """Store administrator account separate from customer accounts."""
 
     name = models.CharField(max_length=80)
+    first_name = models.CharField(max_length=40, blank=True, default="")
+    last_name = models.CharField(max_length=40, blank=True, default="")
+    username = models.CharField(max_length=40, unique=True, null=True, blank=True, db_index=True)
     email = models.EmailField(max_length=140, unique=True, db_index=True)
+    avatar_url = models.TextField(blank=True, default="")
+    avatar_public_id = models.CharField(max_length=255, blank=True, default="")
+    preferences = models.JSONField(default=dict, blank=True)
     role = models.CharField(
         max_length=20,
         choices=AdminRole.choices,
