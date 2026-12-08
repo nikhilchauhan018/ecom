@@ -174,9 +174,12 @@ class OrderReturnDetailView(ProtectedEcommerceAPIView):
             item.admin_note = data.get("adminNote", item.admin_note)
             item.save(update_fields=["status", "admin_note", "updated_at"])
             if item.status == ReturnStatus.REFUNDED:
+                from apps.ecommerce.sections.invoices import sync_invoice_for_order
+
                 item.order.status = OrderStatus.RETURNED
                 item.order.payment_status = PaymentStatus.REFUNDED
                 item.order.save(update_fields=["status", "payment_status", "updated_at"])
+                sync_invoice_for_order(item.order)
                 SalesMetricEntry.objects.filter(order_number=item.order.order_seq).update(
                     status=OrderStatus.RETURNED,
                     return_requested=False,

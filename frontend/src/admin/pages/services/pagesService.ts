@@ -1,80 +1,169 @@
 import { pageInputSchema, type PageStatus } from '../schema';
-import type { FieldErrors, ListResult, PageRecord, PagesQuery, Result, Revision, ServiceError } from '../types';
+import type {
+  FieldErrors,
+  ListResult,
+  PageRecord,
+  PagesQuery,
+  Result,
+  Revision,
+  ServiceError,
+} from '../types';
 import { issuesToErrors } from '../utils/errors';
-import { newId } from '../utils/id';
-import { createSeed, snapshotOf } from './seed';
 import { validateImageFile } from '../utils/imageFile';
+import { adminAuthStore } from '../../services/api/adminAuth';
 import { removePageFromMenus, syncPageToMenus } from '../../services/api/appearance';
+
 /**
- * In-memory mock of the pages API.
- *
- * Every function has the signature the real API client will have, so swapping
- * this file for fetch() calls will not change any component.
- *
- * SERVER: the real backend must re-validate input, check the admin's
- * permission, protect against CSRF and rate-limit these endpoints.
+ * Live API client for the CMS Pages section (/api/admin/pages/* and /api/pages/*).
+ * Preserves the exact Result<T> contract expected by all admin Pages components.
  */
 
-const MAX_REVISIONS_PER_PAGE = 50;
+const API_ORIGIN =
+  typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL
+    ? String(import.meta.env.VITE_API_URL).replace(/\/$/, '')
+    : '';
+
+const ADMIN_BASE = `${API_ORIGIN}/api/admin/pages`;
+const PUBLIC_BASE = `${API_ORIGIN}/api/pages`;
+
 const MAX_BULK_IDS = 100;
 const MAX_SEARCH_LENGTH = 100;
 
-let latencyMs = 0;
-export function setPagesServiceLatency(ms: number): void {
-  latencyMs = Math.max(0, Math.floor(ms));
-}
-const wait = (): Promise<void> => (latencyMs === 0 ? Promise.resolve() : new Promise((r) => setTimeout(r, latencyMs)));
-
-const STORAGE_KEY = 'ecom_cms_pages_v1';
 const listeners = new Set<() => void>();
+const pageCache = new Map<number, PageRecord>();
+const slugCache = new Map<string, PageRecord>();
 
-function readStoredDb(): ReturnType<typeof createSeed> {
-  if (typeof window === 'undefined' || !window.localStorage) return createSeed();
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createSeed();
-    const parsed = JSON.parse(raw);
-    if (parsed && Array.isArray(parsed.pages) && Array.isArray(parsed.revisions) && typeof parsed.nextId === 'number') {
-      return parsed;
-    }
-    return createSeed();
-  } catch {
-    return createSeed();
-  }
-}
-
-function persistDb(): void {
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
-    } catch {
-      // Ignore storage quota errors in mock mode
-    }
-  }
+function notify(): void {
   listeners.forEach((fn) => fn());
 }
 
-let db = readStoredDb();
+function cacheUpsert(page: PageRecord): void {
+  const prev = pageCache.get(page.id);
+  if (prev && prev.slug !== page.slug) {
+    slugCache.delete(prev.slug);
+  }
+  pageCache.set(page.id, page);
+  if (page.status === 'published') {
+    slugCache.set(page.slug, page);
+  } else {
+    slugCache.delete(page.slug);
+  }
+}
 
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (event) => {
-    if (event.key === STORAGE_KEY) {
-      db = readStoredDb();
-      listeners.forEach((fn) => fn());
+function cacheRemove(id: number): PageRecord | null {
+  const prev = pageCache.get(id) ?? null;
+  if (prev) {
+    pageCache.delete(id);
+    slugCache.delete(prev.slug);
+  }
+  return prev;
+}
+
+const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+const ok = <T,>(data: T): Result<T> => ({ ok: true, data: clone(data) });
+const fail = (
+  code: ServiceError['code'],
+  message: string,
+  fieldErrors?: FieldErrors,
+): Result<never> => ({
+  ok: false,
+  error: fieldErrors ? { code, message, fieldErrors } : { code, message },
+});
+
+function mapStatusToErrorCode(status: number, serverCode?: string): ServiceError['code'] {
+  if (
+    serverCode === 'VALIDATION' ||
+    serverCode === 'NOT_FOUND' ||
+    serverCode === 'CONFLICT' ||
+    serverCode === 'FORBIDDEN'
+  ) {
+    return serverCode;
+  }
+  if (status === 404) return 'NOT_FOUND';
+  if (status === 409) return 'CONFLICT';
+  if (status === 403 || status === 401) return 'FORBIDDEN';
+  return 'VALIDATION';
+}
+
+interface RequestOptions {
+  method?: string;
+  body?: unknown;
+  formData?: FormData;
+  auth?: boolean;
+  base?: string;
+}
+
+async function pagesRequest<T>(path: string, options: RequestOptions = {}): Promise<Result<T>> {
+  const { method = 'GET', body, formData, auth = true, base = ADMIN_BASE } = options;
+  const headers: Record<string, string> = {};
+  if (!formData) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (auth) {
+    const token = adminAuthStore.getToken();
+    if (!token) {
+      return fail('FORBIDDEN', 'Admin session required. Please sign in again.');
     }
-  });
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${base}${path}`, {
+      method,
+      headers,
+      body: formData ?? (body !== undefined ? JSON.stringify(body) : undefined),
+    });
+  } catch {
+    return fail('VALIDATION', 'Unable to reach the store API server. Please try again.');
+  }
+
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  const isJson = contentType.includes('application/json');
+  let payload: Record<string, unknown> = {};
+  if (isJson) {
+    try {
+      payload = (await response.json()) as Record<string, unknown>;
+    } catch {
+      payload = {};
+    }
+  }
+
+  if (response.status === 401 && auth) {
+    adminAuthStore.clearSession();
+  }
+
+  if (!response.ok || !isJson) {
+    const serverCode = typeof payload.code === 'string' ? payload.code : undefined;
+    const message =
+      typeof payload.error === 'string' && payload.error
+        ? payload.error
+        : !isJson
+          ? 'Service is temporarily unavailable. Please try again shortly.'
+          : 'Request failed.';
+    const fieldErrors =
+      payload.fieldErrors && typeof payload.fieldErrors === 'object'
+        ? (payload.fieldErrors as FieldErrors)
+        : undefined;
+    return fail(mapStatusToErrorCode(response.status, serverCode), message, fieldErrors);
+  }
+
+  return ok(payload as T);
+}
+
+function validIds(ids: unknown): number[] | null {
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_BULK_IDS) return null;
+  return ids.every((n) => Number.isInteger(n) && n > 0) ? (ids as number[]) : null;
+}
+
+export function setPagesServiceLatency(_ms: number): void {
+  // No-op in live API mode; retained for compatibility.
 }
 
 export function resetPagesDb(): void {
-  db = createSeed();
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
-  }
-  listeners.forEach((fn) => fn());
+  pageCache.clear();
+  slugCache.clear();
+  notify();
 }
 
 export function subscribePages(listener: () => void): () => void {
@@ -82,183 +171,226 @@ export function subscribePages(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
-
 export function listAllPagesSync(): PageRecord[] {
-  return clone(db.pages).sort((a, b) => a.name.localeCompare(b.name));
+  return clone(Array.from(pageCache.values())).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export function getPublishedPageBySlug(slug: string): PageRecord | null {
   const normalized = String(slug || '').trim().toLowerCase();
   if (!normalized) return null;
-  const found = db.pages.find((p) => p.slug === normalized && p.status === 'published');
-  return found ? clone(found) : null;
-}
-const ok = <T,>(data: T): Result<T> => ({ ok: true, data: clone(data) });
-const fail = (code: ServiceError['code'], message: string, fieldErrors?: FieldErrors): Result<never> => ({
-  ok: false,
-  error: fieldErrors ? { code, message, fieldErrors } : { code, message },
-});
-
-function validate(input: unknown) {
-  const parsed = pageInputSchema.safeParse(input);
-  return parsed.success
-    ? ({ ok: true, data: parsed.data } as const)
-    : ({ ok: false, errors: issuesToErrors(parsed.error) } as const);
+  const cached = slugCache.get(normalized);
+  return cached && cached.status === 'published' ? clone(cached) : null;
 }
 
-const slugTaken = (slug: string, exceptId?: number) => db.pages.some((p) => p.slug === slug && p.id !== exceptId);
-
-function addRevision(page: PageRecord, note: string): void {
-  db.revisions.push({
-    id: newId(),
-    pageId: page.id,
-    createdAt: new Date().toISOString(),
-    author: 'Admin',
-    note,
-    snapshot: snapshotOf(page),
+export async function fetchAllPages(): Promise<PageRecord[]> {
+  const res = await listPages({
+    search: '',
+    status: 'all',
+    template: 'all',
+    page: 1,
+    pageSize: 100,
   });
-  const own = db.revisions.filter((r) => r.pageId === page.id);
-  if (own.length > MAX_REVISIONS_PER_PAGE) {
-    const drop = new Set(own.slice(0, own.length - MAX_REVISIONS_PER_PAGE).map((r) => r.id));
-    db.revisions = db.revisions.filter((r) => !drop.has(r.id));
-  }
+  if (!res.ok) return listAllPagesSync();
+  return listAllPagesSync();
 }
 
-function validIds(ids: unknown): number[] | null {
-  if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_BULK_IDS) return null;
-  return ids.every((n) => Number.isInteger(n)) ? (ids as number[]) : null;
+export async function fetchPublishedPageBySlug(slug: string): Promise<PageRecord | null> {
+  const normalized = String(slug || '').trim().toLowerCase();
+  if (!normalized) return null;
+  const res = await pagesRequest<PageRecord>(`/${encodeURIComponent(normalized)}`, {
+    auth: false,
+    base: PUBLIC_BASE,
+  });
+  if (!res.ok) {
+    slugCache.delete(normalized);
+    return null;
+  }
+  cacheUpsert(res.data);
+  return res.data;
+}
+
+export function resolvePageImageUrl(rawUrl: string): string {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/api/pages/media/') && API_ORIGIN) {
+    return `${API_ORIGIN}${trimmed}`;
+  }
+  return trimmed;
 }
 
 export async function listPages(query: PagesQuery): Promise<Result<ListResult>> {
-  await wait();
-  const pageSize = Math.min(50, Math.max(5, Math.floor(query.pageSize) || 10));
-  const search = query.search.trim().toLowerCase().slice(0, MAX_SEARCH_LENGTH);
+  const pageSize = Math.min(100, Math.max(5, Math.floor(query.pageSize) || 10));
+  const search = query.search.trim().slice(0, MAX_SEARCH_LENGTH);
+  const page = Math.max(1, Math.floor(query.page) || 1);
 
-  const filtered = db.pages
-    .filter((p) => query.status === 'all' || p.status === query.status)
-    .filter((p) => query.template === 'all' || p.template === query.template)
-    .filter((p) => search === '' || p.name.toLowerCase().includes(search))
-    .sort((a, b) => b.id - a.id);
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    status: query.status,
+    template: query.template,
+  });
+  if (search) params.set('search', search);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const page = Math.min(totalPages, Math.max(1, Math.floor(query.page) || 1));
-  const items = filtered.slice((page - 1) * pageSize, page * pageSize);
-  return ok({ items, total: filtered.length, page, pageSize });
+  const res = await pagesRequest<ListResult>(`?${params.toString()}`);
+  if (res.ok) {
+    res.data.items.forEach(cacheUpsert);
+    notify();
+  }
+  return res;
 }
 
 export async function getPage(id: number): Promise<Result<PageRecord>> {
-  await wait();
-  const page = db.pages.find((p) => p.id === id);
-  return page ? ok(page) : fail('NOT_FOUND', 'This page no longer exists.');
+  const res = await pagesRequest<PageRecord>(`/${encodeURIComponent(String(id))}`);
+  if (res.ok) {
+    cacheUpsert(res.data);
+  }
+  return res;
 }
 
 export async function createPage(input: unknown): Promise<Result<PageRecord>> {
-  await wait();
-  const v = validate(input);
-  if (!v.ok) return fail('VALIDATION', 'Fix the highlighted fields.', v.errors);
-  if (slugTaken(v.data.slug)) return fail('CONFLICT', 'This permalink is already used.', { slug: 'This permalink is already used by another page' });
+  const parsed = pageInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail('VALIDATION', 'Fix the highlighted fields.', issuesToErrors(parsed.error));
+  }
 
-  const now = new Date().toISOString();
-  const page: PageRecord = { ...v.data, id: db.nextId++, isSystem: false, createdAt: now, updatedAt: now };
-  db.pages.push(page);
-  addRevision(page, 'Page created');
-  persistDb();
-  if (typeof window !== 'undefined') syncPageToMenus(page);
-  return ok(page);
+  const res = await pagesRequest<PageRecord>('', {
+    method: 'POST',
+    body: parsed.data,
+  });
+  if (res.ok) {
+    cacheUpsert(res.data);
+    notify();
+    if (typeof window !== 'undefined') syncPageToMenus(res.data);
+  }
+  return res;
 }
 
-export async function updatePage(id: number, input: unknown, note = 'Page updated'): Promise<Result<PageRecord>> {
-  await wait();
-  const existing = db.pages.find((p) => p.id === id);
-  if (!existing) return fail('NOT_FOUND', 'This page no longer exists.');
-  const v = validate(input);
-  if (!v.ok) return fail('VALIDATION', 'Fix the highlighted fields.', v.errors);
-  if (existing.isSystem && v.data.slug !== existing.slug) {
-    return fail('FORBIDDEN', 'The permalink of a system page cannot be changed.', { slug: 'Permalink is locked for system pages' });
+export async function updatePage(
+  id: number,
+  input: unknown,
+  note = 'Page updated',
+): Promise<Result<PageRecord>> {
+  const parsed = pageInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail('VALIDATION', 'Fix the highlighted fields.', issuesToErrors(parsed.error));
   }
-  if (slugTaken(v.data.slug, id)) return fail('CONFLICT', 'This permalink is already used.', { slug: 'This permalink is already used by another page' });
 
-  const prevSlug = existing.slug;
-  Object.assign(existing, v.data, { updatedAt: new Date().toISOString() });
-  addRevision(existing, note);
-  persistDb();
-  if (typeof window !== 'undefined') syncPageToMenus(existing, prevSlug);
-  return ok(existing);
+  const prevSlug = pageCache.get(id)?.slug;
+  const res = await pagesRequest<PageRecord>(`/${encodeURIComponent(String(id))}`, {
+    method: 'PATCH',
+    body: { ...parsed.data, _note: note },
+  });
+  if (res.ok) {
+    cacheUpsert(res.data);
+    notify();
+    if (typeof window !== 'undefined') syncPageToMenus(res.data, prevSlug);
+  }
+  return res;
 }
 
 export async function deletePage(id: number): Promise<Result<{ id: number }>> {
-  await wait();
-  const existing = db.pages.find((p) => p.id === id);
-  if (!existing) return fail('NOT_FOUND', 'This page no longer exists.');
-  if (existing.isSystem) return fail('FORBIDDEN', `"${existing.name}" is a system page and cannot be deleted.`);
-  db.pages = db.pages.filter((p) => p.id !== id);
-  db.revisions = db.revisions.filter((r) => r.pageId !== id);
-  persistDb();
-  if (typeof window !== 'undefined') removePageFromMenus(existing);
-  return ok({ id });
+  const existing = pageCache.get(id) ?? null;
+  const res = await pagesRequest<{ id: number }>(`/${encodeURIComponent(String(id))}`, {
+    method: 'DELETE',
+  });
+  if (res.ok) {
+    const removed = cacheRemove(id) ?? existing;
+    notify();
+    if (removed && typeof window !== 'undefined') removePageFromMenus(removed);
+  }
+  return res;
 }
 
-export async function bulkSetStatus(ids: number[], status: PageStatus): Promise<Result<{ updated: number }>> {
-  await wait();
+export async function bulkSetStatus(
+  ids: number[],
+  status: PageStatus,
+): Promise<Result<{ updated: number }>> {
   const list = validIds(ids);
   if (!list) return fail('VALIDATION', 'Select between 1 and 100 pages.');
-  if (status !== 'published' && status !== 'draft') return fail('VALIDATION', 'Unknown status.');
-  let updated = 0;
-  for (const page of db.pages) {
-    if (list.includes(page.id) && page.status !== status) {
-      page.status = status;
-      page.updatedAt = new Date().toISOString();
-      addRevision(page, status === 'published' ? 'Published' : 'Moved to draft');
-      if (typeof window !== 'undefined') syncPageToMenus(page);
-      updated += 1;
-    }
+  if (status !== 'published' && status !== 'draft') {
+    return fail('VALIDATION', 'Unknown status.');
   }
-  if (updated > 0) persistDb();
-  return ok({ updated });
+
+  const res = await pagesRequest<{ updated: number }>('/bulk-status', {
+    method: 'POST',
+    body: { ids: list, status },
+  });
+  if (res.ok) {
+    list.forEach((id) => {
+      const cached = pageCache.get(id);
+      if (cached) {
+        const updatedPage: PageRecord = {
+          ...cached,
+          status,
+          updatedAt: new Date().toISOString(),
+        };
+        cacheUpsert(updatedPage);
+        if (typeof window !== 'undefined') syncPageToMenus(updatedPage);
+      }
+    });
+    notify();
+  }
+  return res;
 }
 
-export async function bulkDelete(ids: number[]): Promise<Result<{ deleted: number; skipped: number }>> {
-  await wait();
+export async function bulkDelete(
+  ids: number[],
+): Promise<Result<{ deleted: number; skipped: number }>> {
   const list = validIds(ids);
   if (!list) return fail('VALIDATION', 'Select between 1 and 100 pages.');
-  const targets = db.pages.filter((p) => list.includes(p.id));
-  const deletablePages = targets.filter((p) => !p.isSystem);
-  const deletable = new Set(deletablePages.map((p) => p.id));
-  db.pages = db.pages.filter((p) => !deletable.has(p.id));
-  db.revisions = db.revisions.filter((r) => !deletable.has(r.pageId));
-  if (deletable.size > 0) {
-    persistDb();
-    if (typeof window !== 'undefined') {
-      deletablePages.forEach((p) => removePageFromMenus(p));
-    }
+
+  const res = await pagesRequest<{ deleted: number; skipped: number }>('/bulk-delete', {
+    method: 'POST',
+    body: { ids: list },
+  });
+  if (res.ok) {
+    list.forEach((id) => {
+      const cached = pageCache.get(id);
+      if (cached && !cached.isSystem) {
+        cacheRemove(id);
+        if (typeof window !== 'undefined') removePageFromMenus(cached);
+      }
+    });
+    notify();
   }
-  return ok({ deleted: deletable.size, skipped: targets.length - deletable.size });
+  return res;
 }
 
 export async function listRevisions(pageId: number): Promise<Result<Revision[]>> {
-  await wait();
-  if (!db.pages.some((p) => p.id === pageId)) return fail('NOT_FOUND', 'This page no longer exists.');
-  return ok(db.revisions.filter((r) => r.pageId === pageId).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || 0));
+  const res = await pagesRequest<{ items: Revision[] }>(
+    `/${encodeURIComponent(String(pageId))}/revisions`,
+  );
+  if (!res.ok) return res;
+  return ok(res.data.items);
 }
 
-export async function restoreRevision(pageId: number, revisionId: string): Promise<Result<PageRecord>> {
-  await wait();
-  const revision = db.revisions.find((r) => r.id === revisionId && r.pageId === pageId);
-  if (!revision) return fail('NOT_FOUND', 'This version no longer exists.');
-  return updatePage(pageId, revision.snapshot, `Restored version from ${revision.createdAt.slice(0, 10)}`);
+export async function restoreRevision(
+  pageId: number,
+  revisionId: string,
+): Promise<Result<PageRecord>> {
+  const prevSlug = pageCache.get(pageId)?.slug;
+  const res = await pagesRequest<PageRecord>(
+    `/${encodeURIComponent(String(pageId))}/revisions/${encodeURIComponent(revisionId)}/restore`,
+    { method: 'POST', body: {} },
+  );
+  if (res.ok) {
+    cacheUpsert(res.data);
+    notify();
+    if (typeof window !== 'undefined') syncPageToMenus(res.data, prevSlug);
+  }
+  return res;
 }
-/**
- * Mock upload. The real endpoint should store the file (S3, Cloudinary or your
- * own disk), then return its public https URL.
- *
- * SERVER: authenticate, re-check type, size and magic bytes, re-encode the
- * image, and generate the file name yourself. Never use the client's name.
- */
+
 export async function uploadImage(file: File): Promise<Result<{ url: string }>> {
-  await wait();
   const check = await validateImageFile(file);
   if (!check.ok) return fail('VALIDATION', check.error);
-  const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
-  return ok({ url: `https://cdn.example.com/uploads/${newId()}.${ext}` });
+
+  const formData = new FormData();
+  formData.append('image', file);
+  const res = await pagesRequest<{ url: string }>('/upload-image', {
+    method: 'POST',
+    formData,
+  });
+  if (!res.ok) return res;
+  return ok({ url: resolvePageImageUrl(res.data.url) });
 }

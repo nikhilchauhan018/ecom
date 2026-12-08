@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 from django.db import IntegrityError, models
 from rest_framework import serializers, status
 from rest_framework.response import Response
@@ -160,7 +162,10 @@ class ShippingMethodListCreateView(ProtectedEcommerceAPIView):
         def _build():
             qs = ShippingMethod.objects.select_related("zone").all()
             if zone_id:
-                qs = qs.filter(zone_id=zone_id)
+                try:
+                    qs = qs.filter(zone_id=uuid.UUID(zone_id))
+                except ValueError:
+                    return {"data": [], "meta": {"total": 0}}
             if status_f:
                 qs = qs.filter(status=status_f)
             rows = [

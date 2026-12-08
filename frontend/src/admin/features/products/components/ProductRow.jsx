@@ -4,12 +4,13 @@ import { formatMoney } from '../../../utils/formatMoney';
 import { getStockState } from '../productUtils';
 
 export default memo(function ProductRow({ product, selected, onSelect, onEdit, onDelete }) {
-  const firstVariant = product.variants[0];
-  const stock = product.variants.reduce((sum, variant) => sum + variant.stock, 0);
+  const firstVariant = product.variants?.[0] || { sku: '—', price: 0, salePrice: null, image: '' };
+  const thumbnail = firstVariant.image || product.images?.[0] || '';
+  const stock = (product.variants || []).reduce((sum, variant) => sum + (variant.stock || 0), 0);
   const state = getStockState(product);
   return <tr className="hover:tw-bg-page">
     <td><input type="checkbox" aria-label={`Select ${product.name}`} checked={selected} onChange={() => onSelect(product.id)} /></td>
-    <td><div className="tw-flex tw-items-center tw-gap-3"><img src={firstVariant.image} alt="" width="44" height="44" loading="lazy" decoding="async" className="tw-h-11 tw-w-11 tw-rounded tw-object-cover tw-bg-page" /><div className="tw-min-w-0"><strong className="tw-block tw-max-w-[220px] tw-truncate">{product.name}</strong><span className="tw-text-xs tw-text-muted">{product.category}</span></div></div></td>
+    <td><div className="tw-flex tw-items-center tw-gap-3">{thumbnail ? <img src={thumbnail} alt="" width="44" height="44" loading="lazy" decoding="async" className="tw-h-11 tw-w-11 tw-rounded tw-object-cover tw-bg-page" /> : <div aria-hidden="true" className="tw-h-11 tw-w-11 tw-shrink-0 tw-rounded tw-bg-page" />}<div className="tw-min-w-0"><strong className="tw-block tw-max-w-[220px] tw-truncate">{product.name}</strong><span className="tw-text-xs tw-text-muted">{product.category}</span></div></div></td>
     <td className="tw-whitespace-nowrap">{firstVariant.sku}</td>
     <td className="tw-whitespace-nowrap">{formatMoney(firstVariant.price)}</td>
     <td className="tw-whitespace-nowrap">{firstVariant.salePrice ? formatMoney(firstVariant.salePrice) : '—'}</td>

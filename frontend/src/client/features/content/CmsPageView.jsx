@@ -6,7 +6,9 @@ import { Icon } from '../../components/ui/Icon';
 import { ROUTES } from '../../config/constants';
 import { catalogProducts } from '../../data/catalog.mock';
 import {
+  fetchPublishedPageBySlug,
   getPublishedPageBySlug,
+  resolvePageImageUrl,
   subscribePages,
 } from '../../../admin/pages/services/pagesService';
 import { safeAssetSrc } from '../../../admin/features/appearance/appearanceUtils';
@@ -271,13 +273,37 @@ function PageBlock({ block, settings }) {
 export function CmsPageView() {
   const { slug = '' } = useParams();
   const settings = useSettings();
-  const [page, setPage] = useState(() => getPublishedPageBySlug(slug));
+  const [fetched, setFetched] = useState(() => {
+    const cached = getPublishedPageBySlug(slug);
+    return { slug, page: cached, ready: Boolean(cached) };
+  });
 
   useEffect(() => {
-    const sync = () => setPage(getPublishedPageBySlug(slug));
-    sync();
-    return subscribePages(sync);
+    let active = true;
+    fetchPublishedPageBySlug(slug)
+      .then((nextPage) => {
+        if (!active) return;
+        setFetched({ slug, page: nextPage, ready: true });
+      })
+      .catch(() => {
+        if (!active) return;
+        setFetched((prev) => (prev.slug === slug ? { ...prev, ready: true } : { slug, page: null, ready: true }));
+      });
+
+    const unsub = subscribePages(() => {
+      const next = getPublishedPageBySlug(slug);
+      if (next) setFetched({ slug, page: next, ready: true });
+    });
+
+    return () => {
+      active = false;
+      unsub();
+    };
   }, [slug]);
+
+  const cachedForSlug = fetched.slug === slug ? fetched.page : getPublishedPageBySlug(slug);
+  const page = cachedForSlug;
+  const loading = fetched.slug === slug ? !fetched.ready && !page : !page;
 
   useEffect(() => {
     if (!page) return undefined;
@@ -288,11 +314,19 @@ export function CmsPageView() {
     };
   }, [page]);
 
+  if (loading) {
+    return (
+      <AccountShell title="Loading…" fallbackTo={ROUTES.HOME} desktopBackTo={null}>
+        <p className="tw-m-0 tw-text-sm tw-text-[var(--c-muted)]">Loading page…</p>
+      </AccountShell>
+    );
+  }
+
   if (!page) {
     return <StoreSubPage title="Page Not Found" />;
   }
 
-  const heroSrc = safeAssetSrc(page.imageUrl);
+  const heroSrc = safeAssetSrc(resolvePageImageUrl(page.imageUrl));
 
   return (
     <AccountShell title={page.name} fallbackTo={ROUTES.HOME} desktopBackTo={null}>

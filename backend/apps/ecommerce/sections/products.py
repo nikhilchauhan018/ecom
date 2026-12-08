@@ -125,10 +125,34 @@ def serialize_product(product: Product) -> dict:
         "images": product.images if isinstance(product.images, list) else [],
         "seoTitle": product.seo_title,
         "seoDescription": product.seo_description,
+        "seo": {
+            "title": product.seo_title,
+            "description": product.seo_description,
+        },
         "updatedAt": product.updated_at.isoformat() if product.updated_at else None,
         "createdAt": product.created_at.isoformat() if product.created_at else None,
         "variants": [serialize_variant(v) for v in variants],
     }
+
+
+def _is_safe_image_ref(value: str) -> bool:
+    cleaned = str(value or "").strip()
+    if not cleaned:
+        return False
+    lower = cleaned.lower()
+    if lower.startswith(("https://", "http://")):
+        return True
+    if lower.startswith("/") and not lower.startswith("//"):
+        return True
+    return lower.startswith(
+        (
+            "data:image/png;",
+            "data:image/jpeg;",
+            "data:image/jpg;",
+            "data:image/webp;",
+            "data:image/gif;",
+        )
+    )
 
 
 class VariantInputSerializer(serializers.Serializer):
@@ -143,7 +167,9 @@ class VariantInputSerializer(serializers.Serializer):
         min_value=0,
         max_value=10_000_000,
     )
-    cost = serializers.IntegerField(required=False, min_value=0, max_value=10_000_000, default=0)
+    cost = serializers.IntegerField(
+        required=False, allow_null=True, min_value=0, max_value=10_000_000
+    )
     stock = serializers.IntegerField(required=False, min_value=0, max_value=1_000_000, default=0)
     lowStockThreshold = serializers.IntegerField(
         required=False,
@@ -152,6 +178,12 @@ class VariantInputSerializer(serializers.Serializer):
         max_value=100_000,
     )
     image = serializers.CharField(required=False, allow_blank=True, default="", max_length=500)
+
+    def validate_image(self, value: str) -> str:
+        cleaned = str(value or "").strip()
+        if cleaned and not _is_safe_image_ref(cleaned):
+            raise serializers.ValidationError("Image URL must use a safe https, http, or / path.")
+        return cleaned
 
     def validate(self, attrs: dict) -> dict:
         sale_price = attrs.get("salePrice")
@@ -177,15 +209,40 @@ class ProductInputSerializer(serializers.Serializer):
         default=ProductStatus.DRAFT,
     )
     images = serializers.ListField(
-        child=serializers.CharField(max_length=500),
+        child=serializers.CharField(max_length=2000, allow_blank=True),
         required=False,
         default=list,
+        max_length=10,
     )
+    seo = serializers.DictField(required=False)
+    pricing = serializers.DictField(required=False)
     seoTitle = serializers.CharField(required=False, allow_blank=True, default="", max_length=160)
     seoDescription = serializers.CharField(
         required=False, allow_blank=True, default="", max_length=320
     )
     variants = VariantInputSerializer(many=True, min_length=1)
+
+    def validate_images(self, value: list[str]) -> list[str]:
+        cleaned_list: list[str] = []
+        for img in value:
+            cleaned = str(img or "").strip()
+            if not cleaned:
+                continue
+            if not _is_safe_image_ref(cleaned):
+                raise serializers.ValidationError(
+                    "Image URLs must use https://, http://, a relative / path, or a raster image."
+                )
+            cleaned_list.append(cleaned)
+        return cleaned_list
+
+    def validate(self, attrs: dict) -> dict:
+        seo = attrs.get("seo")
+        if isinstance(seo, dict):
+            if not attrs.get("seoTitle") and seo.get("title"):
+                attrs["seoTitle"] = str(seo["title"]).strip()[:160]
+            if not attrs.get("seoDescription") and seo.get("description"):
+                attrs["seoDescription"] = str(seo["description"]).strip()[:320]
+        return attrs
 
 
 def _unique_slug(base: str, *, exclude_id=None) -> str:
@@ -286,6 +343,14 @@ def create_product(*, admin, payload: dict) -> dict:
                 seo_title=payload.get("seoTitle", ""),
                 seo_description=payload.get("seoDescription", ""),
             )
+            pricing = payload.get("pricing") if isinstance(payload.get("pricing"), dict) else {}
+            default_cost = 0
+            try:
+                if pricing.get("cost") not in (None, ""):
+                    default_cost = max(0, int(float(pricing["cost"])))
+            except (TypeError, ValueError):
+                default_cost = 0
+
             for v in payload["variants"]:
                 ProductVariant.objects.create(
                     product=product,
@@ -294,7 +359,7 @@ def create_product(*, admin, payload: dict) -> dict:
                     options=v.get("options") or {},
                     price=v["price"],
                     sale_price=v.get("salePrice"),
-                    cost=v.get("cost", 0),
+                    cost=v["cost"] if v.get("cost") is not None else default_cost,
                     stock=v.get("stock", 0),
                     low_stock_threshold=v.get("lowStockThreshold"),
                     image=v.get("image", ""),
@@ -340,6 +405,14 @@ def update_product(*, admin, product_id, payload: dict) -> dict:
         product.seo_description = payload.get("seoDescription", "")
         product.save()
 
+        pricing = payload.get("pricing") if isinstance(payload.get("pricing"), dict) else {}
+        fallback_cost = None
+        try:
+            if pricing.get("cost") not in (None, ""):
+                fallback_cost = max(0, int(float(pricing["cost"])))
+        except (TypeError, ValueError):
+            fallback_cost = None
+
         existing_by_id = {str(v.id): v for v in product.variants.all()}
         kept_ids: set[str] = set()
         for v in payload["variants"]:
@@ -351,9 +424,13 @@ def update_product(*, admin, product_id, payload: dict) -> dict:
                 var.options = v.get("options") or {}
                 var.price = v["price"]
                 var.sale_price = v.get("salePrice")
-                var.cost = v.get("cost", 0)
+                if v.get("cost") is not None:
+                    var.cost = v["cost"]
+                elif fallback_cost is not None:
+                    var.cost = fallback_cost
                 var.stock = v.get("stock", 0)
-                var.low_stock_threshold = v.get("lowStockThreshold")
+                if "lowStockThreshold" in v:
+                    var.low_stock_threshold = v.get("lowStockThreshold")
                 var.image = v.get("image", "")
                 var.save()
                 kept_ids.add(vid)
@@ -365,7 +442,11 @@ def update_product(*, admin, product_id, payload: dict) -> dict:
                     options=v.get("options") or {},
                     price=v["price"],
                     sale_price=v.get("salePrice"),
-                    cost=v.get("cost", 0),
+                    cost=(
+                        v["cost"]
+                        if v.get("cost") is not None
+                        else (fallback_cost if fallback_cost is not None else 0)
+                    ),
                     stock=v.get("stock", 0),
                     low_stock_threshold=v.get("lowStockThreshold"),
                     image=v.get("image", ""),
@@ -451,18 +532,27 @@ def import_products_bulk(*, admin, rows: list[dict]) -> dict:
     created_products: list[dict] = []
     with transaction.atomic():
         for row in rows:
+            if not isinstance(row, dict):
+                continue
             name = str(row.get("name") or "").strip()
             sku = str(row.get("sku") or "").strip()
             if len(name) < 2 or not sku:
                 continue
             if ProductVariant.objects.filter(sku=sku).exists():
                 sku = f"{sku[:64]}-{secrets.token_hex(2).upper()}"
-            price = max(0, int(float(row.get("price") or 0)))
-            raw_sale = row.get("salePrice")
+            try:
+                price = max(0, int(float(row.get("price") or 0)))
+                cost = max(0, int(float(row.get("cost") or 0)))
+                stock = max(0, int(float(row.get("stock") or 0)))
+                raw_sale = row.get("salePrice")
+                parsed_sale = int(float(raw_sale)) if raw_sale not in ("", None) else None
+            except (TypeError, ValueError) as exc:
+                raise EcommerceServiceError(
+                    f"Invalid numeric value for product SKU '{sku}'.",
+                    status_code=422,
+                ) from exc
             sale_price = (
-                int(float(raw_sale))
-                if raw_sale not in ("", None) and int(float(raw_sale)) < price
-                else None
+                parsed_sale if parsed_sale is not None and 0 <= parsed_sale < price else None
             )
             product = Product.objects.create(
                 name=name[:140],
@@ -486,8 +576,8 @@ def import_products_bulk(*, admin, rows: list[dict]) -> dict:
                 },
                 price=price,
                 sale_price=sale_price,
-                cost=max(0, int(float(row.get("cost") or 0))),
-                stock=max(0, int(float(row.get("stock") or 0))),
+                cost=cost,
+                stock=stock,
                 image="",
             )
             created_products.append(

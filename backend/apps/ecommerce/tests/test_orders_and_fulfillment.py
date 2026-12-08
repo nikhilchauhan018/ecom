@@ -121,6 +121,82 @@ class OrdersAndFulfillmentTests(TestCase):
         self.assertEqual(ret_refund.status_code, 200)
         self.assertEqual(ret_refund.json()["status"], "refunded")
 
+        # Linked invoice must sync to refunded status automatically
+        refreshed_inv = self.client.get("/api/admin/ecommerce/invoices", **self.headers).json()[
+            "data"
+        ]
+        self.assertEqual(refreshed_inv[0]["status"], "refunded")
+
+    def test_review_regressions_order_options_refund_guard_sort_and_delete_metrics(self):
+        prod = self.client.post(
+            "/api/admin/ecommerce/products",
+            {
+                "name": "Oxford Shirt",
+                "category": "Shirts",
+                "status": "published",
+                "variants": [
+                    {"sku": "OXF-M-WHT", "options": {"size": "M"}, "price": 1500, "stock": 5},
+                    {"sku": "OXF-L-WHT", "options": {"size": "L"}, "price": 1600, "stock": 5},
+                ],
+            },
+            format="json",
+            **self.headers,
+        )
+        self.assertEqual(prod.status_code, 201)
+
+        # Each variant must have its own unique productId in order form options
+        opts = self.client.get("/api/admin/ecommerce/orders/form-options", **self.headers).json()
+        option_ids = [item["productId"] for item in opts["products"]]
+        self.assertEqual(len(option_ids), 2)
+        self.assertEqual(len(set(option_ids)), 2)
+
+        order_resp = self.client.post(
+            "/api/admin/ecommerce/orders",
+            {
+                "customer": {"name": "Kabir Mehta", "email": "kabir@example.com"},
+                "paymentMethod": {"code": "upi", "label": "UPI"},
+                "paymentStatus": "completed",
+                "items": [
+                    {
+                        "name": "Oxford Shirt",
+                        "sku": "OXF-M-WHT",
+                        "qty": 1,
+                        "unitPrice": 1500,
+                        "total": 1500,
+                    }
+                ],
+            },
+            format="json",
+            **self.headers,
+        )
+        self.assertEqual(order_resp.status_code, 201)
+        order_id = order_resp.json()["id"]
+
+        # Over-refund exceeding order total must return 422
+        over_refund = self.client.post(
+            f"/api/admin/ecommerce/orders/{order_id}/refund",
+            {"amount": 9999, "reason": "Too high"},
+            format="json",
+            **self.headers,
+        )
+        self.assertEqual(over_refund.status_code, 422)
+        self.assertEqual(over_refund.json()["code"], "invalid_refund")
+
+        # Sorting by amounts and customer must succeed
+        sorted_resp = self.client.get(
+            "/api/admin/ecommerce/orders?sort=amounts&dir=desc", **self.headers
+        )
+        self.assertEqual(sorted_resp.status_code, 200)
+
+        # Deleting a pending order must decrement customer stats
+        del_resp = self.client.delete(
+            f"/api/admin/ecommerce/orders/{order_id}", **self.headers
+        ).json()
+        self.assertTrue(del_resp["deleted"])
+        customers = self.client.get("/api/admin/ecommerce/customers", **self.headers).json()["data"]
+        self.assertEqual(customers[0]["ordersCount"], 0)
+        self.assertEqual(customers[0]["totalSpent"], 0)
+
     def test_incomplete_orders_query_and_bulk_delete(self):
         rec = IncompleteOrder.objects.create(
             customer_name="Meera Nair",
@@ -136,7 +212,9 @@ class OrdersAndFulfillmentTests(TestCase):
             ],
             amount=1799,
         )
-        listed = self.client.get("/api/admin/ecommerce/incomplete-orders", **self.headers).json()
+        listed = self.client.get(
+            "/api/admin/ecommerce/incomplete-orders?sort=customer&dir=asc", **self.headers
+        ).json()
         self.assertEqual(listed["meta"]["total"], 1)
 
         deleted = self.client.post(

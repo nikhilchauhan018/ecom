@@ -13,7 +13,7 @@ const settings = getStoreSettings();
 
 function downloadInvoice(invoice) {
   const rows = invoice.items.map((item) => `${item.name} (${item.variant}) - ${item.qty} x ${formatMoney(item.unitPrice)} = ${formatMoney(item.total)}`).join('\n');
-  const content = `Invoice ${invoice.id}\nOrder: ${invoice.orderNumber}\nCustomer: ${invoice.customer.name}\n${invoice.customer.email}\n\n${rows}\n\nSubtotal: ${formatMoney(invoice.amounts.subtotal)}\nDiscount: ${formatMoney(invoice.amounts.discount)}\nShipping: ${formatMoney(invoice.amounts.shipping)}\nTax: ${formatMoney(invoice.amounts.tax)}\nTotal: ${formatMoney(invoice.amounts.total)}`;
+  const content = `Invoice ${invoice.code || invoice.id}\nOrder: ${invoice.orderNumber}\nCustomer: ${invoice.customer.name}\n${invoice.customer.email}\n\n${rows}\n\nSubtotal: ${formatMoney(invoice.amounts.subtotal)}\nDiscount: ${formatMoney(invoice.amounts.discount)}\nShipping: ${formatMoney(invoice.amounts.shipping)}\nTax: ${formatMoney(invoice.amounts.tax)}\nTotal: ${formatMoney(invoice.amounts.total)}`;
   const url = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
@@ -51,12 +51,12 @@ export default function InvoiceDetailPage() {
 
   return <div className="tw-flex tw-flex-col tw-gap-5">
     <header className="tw-flex tw-flex-wrap tw-items-start tw-justify-between tw-gap-3 print-hidden">
-      <div><div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2 tw-text-xs tw-uppercase tw-tracking-[0.12em]"><Link to="/ecommerce/invoices" className="link-brand">Invoices</Link><span className="tw-text-muted">/</span><span className="tw-text-muted">Edit {invoice.id}</span></div><h1 className="tw-mt-2 tw-text-2xl tw-font-semibold">{invoice.id}</h1></div>
+      <div><div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2 tw-text-xs tw-uppercase tw-tracking-[0.12em]"><Link to="/ecommerce/invoices" className="link-brand">Invoices</Link><span className="tw-text-muted">/</span><span className="tw-text-muted">Edit {invoice.code || invoice.id}</span></div><h1 className="tw-mt-2 tw-text-2xl tw-font-semibold">{invoice.code || invoice.id}</h1></div>
       <div className="tw-flex tw-flex-wrap tw-gap-2"><Button variant="brandOutline" onClick={() => window.print()}><Icon name="download" size={16} /> Print invoice</Button><Button variant="brandOutline" onClick={() => downloadInvoice(invoice)}><Icon name="download" size={16} /> Download invoice</Button></div>
     </header>
     <Card className="tw-p-6 sm:tw-p-10">
       <div className="tw-flex tw-flex-wrap tw-justify-between tw-gap-8">
-        <div><p className="tw-text-sm tw-font-semibold tw-uppercase tw-tracking-[0.14em] tw-text-muted">Invoice code</p><p className="tw-mt-2 tw-text-xl tw-font-semibold">{invoice.id}</p><p className="tw-mt-1 tw-text-muted">Order {invoice.orderNumber}</p></div>
+        <div><p className="tw-text-sm tw-font-semibold tw-uppercase tw-tracking-[0.14em] tw-text-muted">Invoice code</p><p className="tw-mt-2 tw-text-xl tw-font-semibold">{invoice.code || invoice.id}</p><p className="tw-mt-1 tw-text-muted">Order {invoice.orderNumber}</p></div>
         <div className="tw-text-left sm:tw-text-right"><h2 className="tw-text-3xl tw-font-semibold">Invoice</h2><p className="tw-mt-3 tw-font-medium">{invoice.customer.name}</p><a className="link-brand tw-block" href={`mailto:${invoice.customer.email}`}>{invoice.customer.email}</a><p>{invoice.customer.phone}</p></div>
       </div>
       <div className="tw-my-8 tw-border-0 tw-border-t tw-border-solid tw-border-hair" />

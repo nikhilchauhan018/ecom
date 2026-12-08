@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
-import { uploadImage } from '../services/pagesService';
+import { resolvePageImageUrl, uploadImage } from '../services/pagesService';
 import { isHttpsUrl } from '../utils/format';
 import { IMAGE_ACCEPT, validateImageFile } from '../utils/imageFile';
 import { TextField } from './fields';
@@ -38,7 +38,7 @@ export function ImageUploader({ value, error, onChange }: Props) {
 
   const url = value.trim();
   const hasImage = url !== '' && isHttpsUrl(url);
-  const src = local && local.url === url ? local.preview : url;
+  const src = local && local.url === url ? local.preview : resolvePageImageUrl(url);
   const previewBroken = brokenSrc === src;
 
   async function handleFile(file: File | undefined) {

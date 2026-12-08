@@ -70,13 +70,28 @@ def _summarize_prices(rows: list[dict]) -> dict:
         if total
         else 0
     )
+    avg_price = (
+        round(
+            sum(
+                r["salePrice"]
+                if (r["salePrice"] is not None and r["salePrice"] > 0)
+                else r["price"]
+                for r in rows
+            )
+            / total
+        )
+        if total
+        else 0
+    )
     return {
         "totalVariants": total,
         "onSaleCount": len(on_sale_rows),
         "regularCount": total - len(on_sale_rows),
         "lowMarginCount": len(low_margin_rows),
+        "averagePrice": avg_price,
         "averageDiscount": avg_discount,
         "averageMargin": avg_margin,
+        "avgMarginPercent": avg_margin,
     }
 
 
@@ -93,8 +108,7 @@ def list_product_prices(*, search: str = "", category: str = "", discount_filter
         for row in all_rows:
             if query:
                 searchable = (
-                    f"{row['productName']} {row['variantLabel']} "
-                    f"{row['sku']} {row['category']}"
+                    f"{row['productName']} {row['variantLabel']} {row['sku']} {row['category']}"
                 ).lower()
                 if query not in searchable:
                     continue
@@ -139,7 +153,13 @@ class VariantPriceSerializer(serializers.Serializer):
 class BulkPriceAdjustSerializer(serializers.Serializer):
     variantIds = serializers.ListField(child=serializers.UUIDField(), min_length=1, max_length=250)
     mode = serializers.ChoiceField(
-        choices=["increase_price", "decrease_price", "set_sale_discount", "clear_sale"]
+        choices=[
+            "increase_price",
+            "decrease_price",
+            "set_sale_discount",
+            "set_sale_percent",
+            "clear_sale",
+        ]
     )
     percent = serializers.FloatField(required=False, min_value=0, max_value=95, default=0)
 
@@ -189,7 +209,7 @@ def bulk_adjust_prices(*, admin, variant_ids: list, mode: str, percent: float) -
                 var.price = max(1, round(var.price * (1 - factor)))
                 if var.sale_price is not None and var.sale_price >= var.price:
                     var.sale_price = None
-            elif mode == "set_sale_discount":
+            elif mode in ("set_sale_discount", "set_sale_percent"):
                 discounted = max(1, round(var.price * (1 - factor)))
                 var.sale_price = discounted if discounted < var.price else None
             elif mode == "clear_sale":

@@ -37,11 +37,11 @@ export default function ShipmentsPage() {
           <caption className="visually-hidden">Shipments</caption>
           <thead><tr>{['Shipment', 'Order', 'Customer', 'Courier', 'Tracking', 'Items', 'Status'].map((heading) => <th key={heading} scope="col" className="tw-text-xs tw-uppercase tw-text-muted">{heading}</th>)}</tr></thead>
           <tbody>{shipments.map((shipment) => <tr key={shipment.id}>
-            <td className="tw-font-medium">{shipment.id}<div className="tw-text-xs tw-text-muted">ETA {shipment.estimatedDate}</div></td>
+            <td className="tw-font-medium">{shipment.code || shipment.id}<div className="tw-text-xs tw-text-muted">{shipment.estimatedDate ? `ETA ${shipment.estimatedDate}` : 'ETA pending'}</div></td>
             <td>{shipment.orderNumber}</td>
             <td><div>{shipment.customer.name}</div><div className="tw-text-xs tw-text-muted">{shipment.customer.email}</div></td>
-            <td>{shipment.courier}</td>
-            <td><a className="link-brand" href={safeHttpUrl(shipment.trackingUrl)} target="_blank" rel="noreferrer">{shipment.trackingNumber}</a></td>
+            <td>{shipment.courier || '—'}</td>
+            <td>{shipment.trackingNumber ? (shipment.trackingUrl ? <a className="link-brand" href={safeHttpUrl(shipment.trackingUrl)} target="_blank" rel="noreferrer">{shipment.trackingNumber}</a> : <span>{shipment.trackingNumber}</span>) : '—'}</td>
             <td>{shipment.itemCount}</td>
             <td><Pill tone={shipmentStatusTone(shipment.status)}>{shipmentStatusLabel(shipment.status)}</Pill></td>
           </tr>)}</tbody>
