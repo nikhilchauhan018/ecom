@@ -159,12 +159,21 @@ class WidgetsNotificationsActivityTests(TestCase):
 
         all_logs = self.client.get("/api/admin/dashboard/activity", **self.owner_headers)
         self.assertEqual(all_logs.status_code, 200)
-        self.assertEqual(all_logs.json()["total"], 2)
+        # 3 automatic auth logs from setUp (owner claim, invite, staff activation) + 2 added above
+        self.assertEqual(all_logs.json()["total"], 5)
 
         auth_logs = self.client.get(
             "/api/admin/dashboard/activity?category=auth",
             **self.owner_headers,
         )
         self.assertEqual(auth_logs.status_code, 200)
-        self.assertEqual(auth_logs.json()["total"], 1)
+        self.assertEqual(auth_logs.json()["total"], 4)
         self.assertEqual(auth_logs.json()["items"][0]["category"], "auth")
+
+        order_logs = self.client.get(
+            "/api/admin/dashboard/activity?category=orders",
+            **self.owner_headers,
+        )
+        self.assertEqual(order_logs.status_code, 200)
+        self.assertEqual(order_logs.json()["total"], 1)
+        self.assertEqual(order_logs.json()["items"][0]["ref"], "#1042")
