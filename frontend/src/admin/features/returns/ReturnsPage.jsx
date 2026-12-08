@@ -37,7 +37,7 @@ export default function ReturnsPage() {
           <caption className="visually-hidden">Order returns</caption>
           <thead><tr>{['Return', 'Order', 'Customer', 'Reason', 'Requested', 'Items', 'Amount', 'Status'].map((heading) => <th key={heading} scope="col" className="tw-text-xs tw-uppercase tw-text-muted">{heading}</th>)}</tr></thead>
           <tbody>{returns.map((returnItem) => <tr key={returnItem.id}>
-            <td className="tw-font-medium">{returnItem.id}</td>
+            <td className="tw-font-medium">{returnItem.code || returnItem.id}</td>
             <td>{returnItem.orderNumber}</td>
             <td><div>{returnItem.customer.name}</div><div className="tw-text-xs tw-text-muted">{returnItem.customer.email}</div></td>
             <td>{returnItem.reason}</td>

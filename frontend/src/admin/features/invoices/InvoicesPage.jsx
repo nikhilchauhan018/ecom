@@ -72,8 +72,8 @@ export default function InvoicesPage() {
         <table className="admin-table tw-mt-5 tw-min-w-[950px]">
           <caption className="visually-hidden">Invoices</caption>
           <thead><tr>{['Invoice', 'Order', 'Customer', 'Issued', 'Items', 'Amount', 'Status', 'Operations'].map((heading) => <th key={heading} scope="col" className="tw-text-xs tw-uppercase tw-text-muted">{heading}</th>)}</tr></thead>
-          <tbody>{invoices.map((invoice) => <tr key={invoice.id}>
-            <td className="tw-font-medium">{invoice.id}</td>
+          <tbody>{invoices.map((invoice) => { const label = invoice.code || invoice.id; return <tr key={invoice.id}>
+            <td className="tw-font-medium">{label}</td>
             <td>{invoice.orderNumber}</td>
             <td><div>{invoice.customer.name}</div><div className="tw-text-xs tw-text-muted">{invoice.customer.email}</div></td>
             <td>{invoiceDateLabel(invoice.issueDate, settings.locale)}</td>
@@ -81,10 +81,10 @@ export default function InvoicesPage() {
             <td>{formatMoney(invoice.amounts.total)}</td>
             <td><Pill tone={invoiceStatusTone(invoice.status)}>{invoiceStatusLabel(invoice.status)}</Pill></td>
             <td><div className="tw-flex tw-gap-2">
-              <Link aria-label={`Edit invoice ${invoice.id}`} title={`Edit invoice ${invoice.id}`} to={`/ecommerce/invoices/${invoice.id}/edit`} className="tw-inline-flex tw-h-9 tw-w-9 tw-items-center tw-justify-center tw-rounded-md tw-bg-[var(--c-brand)] tw-text-[var(--c-brand-contrast)] hover:tw-opacity-90"><Icon name="edit" size={17} /></Link>
-              <button type="button" aria-label={`Delete invoice ${invoice.id}`} title={`Delete invoice ${invoice.id}`} disabled={deletingId === invoice.id} onClick={() => removeInvoice(invoice.id)} className="tw-inline-flex tw-h-9 tw-w-9 tw-items-center tw-justify-center tw-rounded-md tw-border tw-border-solid tw-border-[var(--c-danger-ink)] tw-bg-transparent tw-text-[var(--c-danger-ink)] hover:tw-bg-[var(--c-danger-bg)] disabled:tw-cursor-not-allowed disabled:tw-opacity-50"><Icon name="trash" size={17} /></button>
+              <Link aria-label={`Edit invoice ${label}`} title={`Edit invoice ${label}`} to={`/ecommerce/invoices/${invoice.id}/edit`} className="tw-inline-flex tw-h-9 tw-w-9 tw-items-center tw-justify-center tw-rounded-md tw-bg-[var(--c-brand)] tw-text-[var(--c-brand-contrast)] hover:tw-opacity-90"><Icon name="edit" size={17} /></Link>
+              <button type="button" aria-label={`Delete invoice ${label}`} title={`Delete invoice ${label}`} disabled={deletingId === invoice.id} onClick={() => removeInvoice(invoice.id)} className="tw-inline-flex tw-h-9 tw-w-9 tw-items-center tw-justify-center tw-rounded-md tw-border tw-border-solid tw-border-[var(--c-danger-ink)] tw-bg-transparent tw-text-[var(--c-danger-ink)] hover:tw-bg-[var(--c-danger-bg)] disabled:tw-cursor-not-allowed disabled:tw-opacity-50"><Icon name="trash" size={17} /></button>
             </div></td>
-          </tr>)}</tbody>
+          </tr>; })}</tbody>
         </table>
         {!invoices.length && <div className="tw-py-8 tw-text-center"><p className="tw-text-muted">{hasFilters ? 'No invoices match your search.' : 'No invoices found.'}</p>{hasFilters && <button type="button" className="tw-mt-3 tw-text-brand tw-underline" onClick={clearFilters}>Clear filters</button>}</div>}
       </div>}

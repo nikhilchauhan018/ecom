@@ -130,3 +130,10 @@ class DiscountsReviewsShippingTests(TestCase):
 
         listed = self.client.get("/api/admin/ecommerce/shipping/methods", **self.headers).json()
         self.assertEqual(listed["meta"]["total"], 1)
+
+        # Malformed UUID query param must return empty list cleanly rather than 500
+        bad_zone = self.client.get(
+            "/api/admin/ecommerce/shipping/methods?zoneId=not-a-uuid", **self.headers
+        )
+        self.assertEqual(bad_zone.status_code, 200)
+        self.assertEqual(bad_zone.json()["data"], [])

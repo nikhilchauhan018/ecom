@@ -80,6 +80,11 @@ class CategoryInputSerializer(serializers.Serializer):
         default=CategoryStatus.ACTIVE,
     )
 
+    def to_internal_value(self, data):
+        if isinstance(data, dict) and data.get("parentId") == "":
+            data = {**data, "parentId": None}
+        return super().to_internal_value(data)
+
 
 def _product_counts_by_category_name() -> dict[str, int]:
     from apps.ecommerce.sections.products import Product

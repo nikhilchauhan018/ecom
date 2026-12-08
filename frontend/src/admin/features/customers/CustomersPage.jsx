@@ -41,7 +41,7 @@ export default function CustomersPage() {
             <td>{customer.phone}</td>
             <td>{customer.ordersCount}</td>
             <td>{formatMoney(customer.totalSpent)}</td>
-            <td>{new Date(customer.lastOrderAt).toLocaleDateString()}</td>
+            <td>{customer.lastOrderAt ? new Date(customer.lastOrderAt).toLocaleDateString() : '—'}</td>
             <td><Pill tone={customer.status === 'active' ? 'success' : 'neutral'}>{customerStatusLabel(customer.status)}</Pill></td>
           </tr>)}</tbody>
         </table>

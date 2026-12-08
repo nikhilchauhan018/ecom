@@ -31,7 +31,7 @@ export function PageEditorView({ pageId, onBack }: Props) {
   const [record, setRecord] = useState<PageRecord | null>(null);
   const [draft, setDraft] = useState<PageInput>(emptyPageInput);
   const [savedJson, setSavedJson] = useState(() => JSON.stringify(emptyPageInput()));
-  const [slugTouched, setSlugTouched] = useState(pageId !== null);
+  const [slugTouched, setSlugTouched] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [serverErrors, setServerErrors] = useState<{ forJson: string; errors: FieldErrors } | null>(null);
   const [banner, setBanner] = useState<Banner>(null);
@@ -67,6 +67,7 @@ export function PageEditorView({ pageId, onBack }: Props) {
         setRecord(res.data);
         setDraft(input);
         setSavedJson(JSON.stringify(input));
+        setSlugTouched(res.data.isSystem || input.slug !== slugify(input.name));
         setLoad('ready');
       })
       .catch(() => {
@@ -100,7 +101,8 @@ export function PageEditorView({ pageId, onBack }: Props) {
   }
 
   function onNameChange(name: string) {
-    patch(slugTouched ? { name } : { name, slug: slugify(name) });
+    const locked = Boolean(record?.isSystem) || slugTouched;
+    patch(locked ? { name } : { name, slug: slugify(name) });
   }
 
   function applySaved(saved: PageRecord) {
@@ -108,6 +110,7 @@ export function PageEditorView({ pageId, onBack }: Props) {
     setRecord(saved);
     setDraft(input);
     setSavedJson(JSON.stringify(input));
+    setSlugTouched(saved.isSystem || input.slug !== slugify(input.name));
     setSubmitted(false);
     setServerErrors(null);
   }
@@ -201,7 +204,7 @@ export function PageEditorView({ pageId, onBack }: Props) {
                 required
                 value={draft.slug}
                 disabled={isSystem}
-                hint={isSystem ? 'Locked for system pages.' : `Preview: yoursite.com/${draft.slug || '…'}`}
+                hint={isSystem ? 'Locked for system pages.' : `Preview: /page/${draft.slug || '…'}`}
                 error={errors['slug']}
                 onChange={(e) => {
                   setSlugTouched(true);
@@ -209,6 +212,18 @@ export function PageEditorView({ pageId, onBack }: Props) {
                 }}
                 onBlur={() => patch({ slug: slugify(draft.slug) })}
               />
+              {!isSystem && slugTouched && draft.slug !== slugify(draft.name) && (
+                <button
+                  type="button"
+                  className="pg-link pg-link-left"
+                  onClick={() => {
+                    setSlugTouched(false);
+                    patch({ slug: slugify(draft.name) });
+                  }}
+                >
+                  Sync permalink from name
+                </button>
+              )}
               <TextAreaField label="Description" rows={3} value={draft.description} counter={{ value: draft.description.length, max: LIMITS.description }} hint="A short summary. Used as a fallback for search results." error={errors['description']} onChange={(e) => patch({ description: e.target.value })} />
             </div>
 

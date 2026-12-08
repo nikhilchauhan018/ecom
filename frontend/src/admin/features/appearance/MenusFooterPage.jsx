@@ -13,7 +13,11 @@ import {
   updateMenusConfig,
 } from '../../services/api/appearance';
 import { listCategories } from '../../services/api/categories';
-import { listAllPagesSync, subscribePages } from '../../pages/services/pagesService';
+import {
+  fetchAllPages,
+  listAllPagesSync,
+  subscribePages,
+} from '../../pages/services/pagesService';
 import { validateMenuItem } from './appearanceUtils';
 
 const NO_PARAMS = null;
@@ -531,8 +535,16 @@ export default function MenusFooterPage() {
   const [categories, setCategories] = useState([]);
 
   useEffect(() => {
+    let active = true;
+    fetchAllPages().then((pages) => {
+      if (active) setCmsPages(pages);
+    });
     const sync = () => setCmsPages(listAllPagesSync());
-    return subscribePages(sync);
+    const unsub = subscribePages(sync);
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   useEffect(() => {

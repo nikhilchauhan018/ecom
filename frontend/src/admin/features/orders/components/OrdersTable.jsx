@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import Table from 'react-bootstrap/Table';
 import Icon from '../../../components/ui/Icon';
 import OrderStatusPill from './OrderStatusPill';
@@ -27,7 +28,7 @@ function OrderRow({ item, selected, expanded, onSelect, onExpand, onEdit, onDele
   return <><tr className="hover:tw-bg-page">
     <td><input type="checkbox" aria-label={`Select order ${item.number}`} checked={selected} onChange={() => onSelect(item.id)} /></td>
     <td><button type="button" aria-label={`${expanded ? 'Collapse' : 'Expand'} ${item.number}`} aria-expanded={expanded} onClick={() => onExpand(item.id)} className="tw-border-0 tw-bg-transparent tw-text-ink">{expanded ? '▼' : '▶'}</button></td>
-    <td><a href={`/ecommerce/orders/${item.id}`} className="link-brand tw-font-semibold">{item.number}</a></td>
+    <td><Link to={`/ecommerce/orders/${item.id}`} className="link-brand tw-font-semibold">{item.number}</Link></td>
     <td><div className="tw-max-w-[210px] tw-truncate"><strong>{item.customer.name}</strong><br /><a className="link-brand" href={`mailto:${item.customer.email}`}>{item.customer.email}</a><br /><span className="tw-text-muted">{item.customer.phone}</span></div></td>
     <td>{formatMoney(item.amounts.total)}</td><td className="tw-whitespace-normal tw-hidden md:tw-table-cell">{item.paymentMethod.label}</td><td><span className={`tw-rounded-full tw-px-2 tw-py-1 tw-text-xs tw-capitalize ${paymentToneClass[paymentTone[item.paymentStatus]]}`}>{item.paymentStatus.replace('_', ' ')}</span></td><td><OrderStatusPill status={item.status} /></td><td className="tw-hidden md:tw-table-cell">{formatMoney(item.amounts.tax)}</td>
     <td><div className="tw-flex tw-gap-1"><button type="button" aria-label={`Edit ${item.number}`} onClick={() => onEdit(item.id)} className="tw-grid tw-h-10 tw-w-10 tw-place-items-center tw-border-0 tw-bg-transparent tw-text-brand"><Icon name="edit" size={17} /></button><button type="button" aria-label={`Delete ${item.number}`} onClick={() => onDelete(item.id)} className="tw-grid tw-h-10 tw-w-10 tw-place-items-center tw-border-0 tw-bg-transparent tw-text-danger"><Icon name="trash" size={17} /></button></div></td>

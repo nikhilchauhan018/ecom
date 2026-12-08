@@ -8,4 +8,6 @@ urlpatterns = [
     path("api/admin/dashboard/", include("apps.dashboard.urls")),
     path("api/admin/ecommerce/", include("apps.ecommerce.urls")),
     path("api/ecommerce/", include("apps.ecommerce.public_urls")),
+    path("api/admin/pages/", include("apps.pages.urls")),
+    path("api/pages/", include("apps.pages.public_urls")),
 ]

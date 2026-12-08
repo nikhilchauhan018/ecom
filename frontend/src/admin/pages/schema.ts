@@ -56,12 +56,14 @@ export const slugSchema = slugPart.refine(
   'This permalink is reserved. Choose another one',
 );
 
+const LOCAL_MEDIA_RE = /^\/api\/pages\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const httpsUrl = z
   .string()
   .trim()
   .max(2048, 'URL is too long')
   .refine((v) => {
-    if (v === '') return true;
+    if (v === '' || LOCAL_MEDIA_RE.test(v)) return true;
     try {
       return new URL(v).protocol === 'https:';
     } catch {

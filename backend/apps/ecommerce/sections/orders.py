@@ -242,6 +242,19 @@ def _sync_order_downstream(order: Order) -> None:
     sync_shipment_for_order(order)
 
 
+def _parse_non_negative_int(value, *, default: int = 0) -> int:
+    if value in (None, ""):
+        return default
+    try:
+        return max(0, round(float(value)))
+    except (TypeError, ValueError) as exc:
+        raise EcommerceServiceError(
+            "Numeric order amounts must be valid numbers.",
+            status_code=422,
+            code="invalid_order",
+        ) from exc
+
+
 def create_order(*, admin, payload: dict) -> dict:
     customer_data = payload.get("customer") or {}
     items_data = payload.get("items") or []
@@ -268,10 +281,13 @@ def create_order(*, admin, payload: dict) -> dict:
     computed_items = []
     subtotal = 0
     for item in items_data:
-        qty = max(1, int(item.get("qty") or 1))
-        unit_price = max(0, int(item.get("unitPrice") or 0))
-        line_total = max(
-            0, int(item.get("total") if item.get("total") is not None else qty * unit_price)
+        if not isinstance(item, dict):
+            continue
+        qty = max(1, _parse_non_negative_int(item.get("qty"), default=1))
+        unit_price = _parse_non_negative_int(item.get("unitPrice"), default=0)
+        line_total = _parse_non_negative_int(
+            item.get("total") if item.get("total") is not None else qty * unit_price,
+            default=qty * unit_price,
         )
         subtotal += line_total
         sku = str(item.get("sku") or "").strip()
@@ -294,9 +310,9 @@ def create_order(*, admin, payload: dict) -> dict:
             }
         )
 
-    discount = max(0, int(amounts.get("discount") or 0))
-    shipping = max(0, int(amounts.get("shipping") or 0))
-    tax = max(0, int(amounts.get("tax") or 0))
+    discount = _parse_non_negative_int(amounts.get("discount"), default=0)
+    shipping = _parse_non_negative_int(amounts.get("shipping"), default=0)
+    tax = _parse_non_negative_int(amounts.get("tax"), default=0)
     total = max(0, subtotal - discount + shipping + tax)
 
     payment_status = str(payload.get("paymentStatus") or PaymentStatus.PENDING)
@@ -404,19 +420,29 @@ def update_order_fields(*, admin, order_id, payload: dict) -> dict:
             order.items.all().delete()
             subtotal = 0
             for item in payload["items"]:
-                qty = max(1, int(item.get("qty") or 1))
-                unit_price = max(0, int(item.get("unitPrice") or 0))
-                line_total = max(
-                    0, int(item.get("total") if item.get("total") is not None else qty * unit_price)
+                if not isinstance(item, dict):
+                    continue
+                qty = max(1, _parse_non_negative_int(item.get("qty"), default=1))
+                unit_price = _parse_non_negative_int(item.get("unitPrice"), default=0)
+                line_total = _parse_non_negative_int(
+                    item.get("total") if item.get("total") is not None else qty * unit_price,
+                    default=qty * unit_price,
                 )
                 subtotal += line_total
+                sku = str(item.get("sku") or "").strip()
+                category_name = "General"
+                if sku:
+                    var = ProductVariant.objects.select_related("product").filter(sku=sku).first()
+                    if var is not None:
+                        category_name = var.product.category_name or "General"
                 OrderItem.objects.create(
                     order=order,
                     product_id_ref=str(item.get("productId") or "")[:80],
                     name=str(item.get("name") or "Product")[:140],
+                    category_name=category_name[:80],
                     image=str(item.get("image") or "")[:500],
                     variant=str(item.get("variant") or "")[:120],
-                    sku=str(item.get("sku") or "")[:80],
+                    sku=sku[:80],
                     qty=qty,
                     unit_price=unit_price,
                     total=line_total,
@@ -426,11 +452,11 @@ def update_order_fields(*, admin, order_id, payload: dict) -> dict:
         if isinstance(payload.get("amounts"), dict):
             amounts = payload["amounts"]
             if amounts.get("discount") is not None:
-                order.discount = max(0, int(amounts["discount"]))
+                order.discount = _parse_non_negative_int(amounts["discount"], default=0)
             if amounts.get("shipping") is not None:
-                order.shipping = max(0, int(amounts["shipping"]))
+                order.shipping = _parse_non_negative_int(amounts["shipping"], default=0)
             if amounts.get("tax") is not None:
-                order.tax = max(0, int(amounts["tax"]))
+                order.tax = _parse_non_negative_int(amounts["tax"], default=0)
         order.total = max(0, order.subtotal - order.discount + order.shipping + order.tax)
         order.save()
         _sync_order_downstream(order)
@@ -513,6 +539,12 @@ def delete_orders_bulk(*, admin, ids: list[str]) -> dict:
             elif not can_delete_order(order.status):
                 failed.append({"id": raw_id, "code": "not_deletable"})
             else:
+                if order.customer_id:
+                    cust = Customer.objects.select_for_update().filter(id=order.customer_id).first()
+                    if cust is not None:
+                        cust.orders_count = max(0, cust.orders_count - 1)
+                        cust.total_spent = max(0, cust.total_spent - order.total)
+                        cust.save(update_fields=["orders_count", "total_spent", "updated_at"])
                 SalesMetricEntry.objects.filter(order_number=order.order_seq).delete()
                 order.delete()
                 deleted.append(raw_id)
@@ -592,8 +624,7 @@ class OrderListCreateView(ProtectedEcommerceAPIView):
                         continue
                 if customer_q:
                     chay = (
-                        f"{order.customer_name} {order.customer_email} "
-                        f"{order.customer_phone}"
+                        f"{order.customer_name} {order.customer_email} {order.customer_phone}"
                     ).lower()
                     if customer_q not in chay:
                         continue
@@ -608,10 +639,18 @@ class OrderListCreateView(ProtectedEcommerceAPIView):
                 matched.append(serialize_order(order))
 
             reverse = sort_order != "asc"
-            if sort_field == "total":
+            if sort_field in ("total", "amounts"):
                 matched.sort(key=lambda o: o["amounts"]["total"], reverse=reverse)
-            elif sort_field == "number":
+            elif sort_field in ("number", "id"):
                 matched.sort(key=lambda o: o["number"], reverse=reverse)
+            elif sort_field == "customer":
+                matched.sort(key=lambda o: o["customer"]["name"].lower(), reverse=reverse)
+            elif sort_field == "paymentMethod":
+                matched.sort(key=lambda o: o["paymentMethod"]["label"].lower(), reverse=reverse)
+            elif sort_field == "paymentStatus":
+                matched.sort(key=lambda o: o["paymentStatus"], reverse=reverse)
+            elif sort_field == "tax":
+                matched.sort(key=lambda o: o["amounts"]["tax"], reverse=reverse)
             elif sort_field == "status":
                 matched.sort(key=lambda o: o["status"], reverse=reverse)
             else:
@@ -702,12 +741,13 @@ class OrderFormOptionsView(ProtectedEcommerceAPIView):
                 variant_label = " / ".join(str(v) for v in options.values() if v) or "Default"
                 products.append(
                     {
-                        "productId": str(prod.id),
+                        "productId": str(var.id),
+                        "catalogProductId": str(prod.id),
                         "name": prod.name,
                         "variant": variant_label,
                         "sku": var.sku,
                         "unitPrice": var.sale_price if var.sale_price is not None else var.price,
-                        "image": var.image,
+                        "image": var.image or (prod.images[0] if prod.images else ""),
                     }
                 )
         return Response(
@@ -789,28 +829,42 @@ class OrderRefundView(ProtectedEcommerceAPIView):
         serializer = OrderRefundSerializer(data=request.data)
         if not serializer.is_valid():
             return validation_error_response(serializer.errors)
-        order = Order.objects.prefetch_related("items").filter(id=order_id).first()
-        if order is None:
-            return Response({"error": "Order not found."}, status=status.HTTP_404_NOT_FOUND)
-        amount = serializer.validated_data["amount"]
-        order.payment_status = (
-            PaymentStatus.PARTIALLY_REFUNDED if amount < order.total else PaymentStatus.REFUNDED
-        )
-        history = list(order.history or [])
-        history.append(
-            {
-                "status": order.status,
-                "note": (
-                    f"Refund issued: INR {amount}. "
-                    f"{serializer.validated_data.get('reason', '')}"
-                ).strip(),
-                "by": request.user.name,
-                "at": timezone.now().isoformat(),
-            }
-        )
-        order.history = history
-        order.save(update_fields=["payment_status", "history", "updated_at"])
-        _sync_order_downstream(order)
+        with transaction.atomic():
+            order = (
+                Order.objects.select_for_update()
+                .prefetch_related("items")
+                .filter(id=order_id)
+                .first()
+            )
+            if order is None:
+                return Response({"error": "Order not found."}, status=status.HTTP_404_NOT_FOUND)
+            amount = serializer.validated_data["amount"]
+            if amount > order.total:
+                return error_response(
+                    EcommerceServiceError(
+                        "Refund amount cannot exceed the order total.",
+                        status_code=422,
+                        code="invalid_refund",
+                    )
+                )
+            order.payment_status = (
+                PaymentStatus.PARTIALLY_REFUNDED if amount < order.total else PaymentStatus.REFUNDED
+            )
+            history = list(order.history or [])
+            history.append(
+                {
+                    "status": order.status,
+                    "note": (
+                        f"Refund issued: INR {amount}. "
+                        f"{serializer.validated_data.get('reason', '')}"
+                    ).strip(),
+                    "by": request.user.name,
+                    "at": timezone.now().isoformat(),
+                }
+            )
+            order.history = history
+            order.save(update_fields=["payment_status", "history", "updated_at"])
+            _sync_order_downstream(order)
         invalidate_ecommerce_cache()
         log_ecommerce_activity(
             admin=request.user,

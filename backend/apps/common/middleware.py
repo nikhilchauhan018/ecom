@@ -13,14 +13,22 @@ class RequestShieldMiddleware:
         self.get_response = get_response
         self.max_auth_bytes = getattr(settings, "MAX_AUTH_BODY_BYTES", 32 * 1024)
         self.max_api_bytes = getattr(settings, "MAX_API_BODY_BYTES", 2 * 1024 * 1024)
+        self.max_upload_bytes = getattr(settings, "MAX_UPLOAD_BODY_BYTES", 6 * 1024 * 1024)
 
     def __call__(self, request):
         path = request.path
 
         if path.startswith("/api/"):
-            is_avatar_upload = path.rstrip("/") == "/api/admin/auth/profile/avatar"
+            clean_path = path.rstrip("/")
+            is_avatar_upload = clean_path == "/api/admin/auth/profile/avatar"
+            is_media_upload = clean_path == "/api/admin/pages/upload-image"
             is_auth_path = path.startswith("/api/admin/auth/") and not is_avatar_upload
-            limit = self.max_auth_bytes if is_auth_path else self.max_api_bytes
+            if is_auth_path:
+                limit = self.max_auth_bytes
+            elif is_media_upload:
+                limit = self.max_upload_bytes
+            else:
+                limit = self.max_api_bytes
 
             # Check declared Content-Length header first (avoids reading huge streams)
             content_length = request.META.get("CONTENT_LENGTH")

@@ -46,7 +46,7 @@ export default function ProductsPage() {
   }, [filters, page, pageSize, search]);
 
   useEffect(() => { const timer = setTimeout(load, 0); return () => clearTimeout(timer); }, [load]);
-  useEffect(() => { getProductCategories().then(setCategories); }, []);
+  useEffect(() => { getProductCategories().then(setCategories).catch(() => {}); }, []);
   useEffect(() => {
     const timer = setTimeout(() => setParams((current) => { if (searchInput) current.set('search', searchInput); else current.delete('search'); current.set('page', '1'); return current; }, { replace: true }), 300);
     return () => clearTimeout(timer);

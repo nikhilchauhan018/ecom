@@ -95,6 +95,10 @@ class IncompleteOrderListView(ProtectedEcommerceAPIView):
             reverse = sort_order != "asc"
             if sort_field == "amount":
                 matched.sort(key=lambda r: r["amount"], reverse=reverse)
+            elif sort_field == "customer":
+                matched.sort(key=lambda r: r["customer"]["name"].lower(), reverse=reverse)
+            elif sort_field == "id":
+                matched.sort(key=lambda r: r["id"], reverse=reverse)
             else:
                 matched.sort(key=lambda r: r["createdAt"] or "", reverse=reverse)
 
