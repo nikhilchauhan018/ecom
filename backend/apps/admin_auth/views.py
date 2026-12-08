@@ -5,6 +5,7 @@ from __future__ import annotations
 from django.conf import settings
 from django.utils import timezone
 from rest_framework import status
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -18,10 +19,21 @@ from apps.common.throttling import (
 from .authentication import AdminBearerAuthentication
 from .models import AdminInvite, AdminUser
 from .permissions import IsAuthenticatedAdmin, IsStoreOwner
+from .profile_services import (
+    change_admin_password,
+    remove_admin_avatar,
+    revoke_other_admin_sessions,
+    update_admin_avatar,
+    update_admin_preferences,
+    update_admin_profile,
+)
 from .serializers import (
     AdminLoginSerializer,
     CreateInviteSerializer,
     OwnerSetupSerializer,
+    PasswordChangeSerializer,
+    PreferencesUpdateSerializer,
+    ProfileUpdateSerializer,
     StaffRegisterSerializer,
     serialize_admin,
     serialize_invite,
@@ -317,3 +329,155 @@ class AdminInviteDetailView(NoStoreAPIView):
         except AuthServiceError as exc:
             return _service_error_response(exc)
         return Response({"ok": True}, status=status.HTTP_200_OK)
+
+
+class AdminProfileView(NoStoreAPIView):
+    """GET/PATCH /api/admin/auth/profile — authenticated admin's own profile."""
+
+    authentication_classes = [AdminBearerAuthentication]
+    permission_classes = [IsAuthenticatedAdmin]
+    throttle_classes = [AdminAuthenticatedThrottle]
+
+    def get(self, request):
+        return Response(
+            {"admin": serialize_admin(request.user, include_session_stats=True)},
+            status=status.HTTP_200_OK,
+        )
+
+    def patch(self, request):
+        serializer = ProfileUpdateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(
+                {"error": _first_serializer_error(serializer.errors)},
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+
+        data = serializer.validated_data
+        try:
+            updated = update_admin_profile(
+                admin=request.user,
+                first_name=data["firstName"],
+                last_name=data.get("lastName", ""),
+                username=data["username"],
+                email=data["email"],
+            )
+        except AuthServiceError as exc:
+            return _service_error_response(exc)
+
+        return Response(
+            {"admin": serialize_admin(updated, include_session_stats=True)},
+            status=status.HTTP_200_OK,
+        )
+
+
+class AdminProfileAvatarView(NoStoreAPIView):
+    """POST/DELETE /api/admin/auth/profile/avatar — magic-byte-verified avatar upload."""
+
+    authentication_classes = [AdminBearerAuthentication]
+    permission_classes = [IsAuthenticatedAdmin]
+    throttle_classes = [AdminAuthenticatedThrottle]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        uploaded_file = request.FILES.get("avatar")
+        try:
+            updated = update_admin_avatar(admin=request.user, uploaded_file=uploaded_file)
+        except AuthServiceError as exc:
+            return _service_error_response(exc)
+
+        return Response(
+            {"admin": serialize_admin(updated, include_session_stats=True)},
+            status=status.HTTP_200_OK,
+        )
+
+    def delete(self, request):
+        updated = remove_admin_avatar(admin=request.user)
+        return Response(
+            {"admin": serialize_admin(updated, include_session_stats=True)},
+            status=status.HTTP_200_OK,
+        )
+
+
+class AdminProfilePasswordView(NoStoreAPIView):
+    """POST /api/admin/auth/profile/password — verified password change with session control."""
+
+    authentication_classes = [AdminBearerAuthentication]
+    permission_classes = [IsAuthenticatedAdmin]
+    throttle_classes = [AdminAuthBurstThrottle]
+
+    def post(self, request):
+        serializer = PasswordChangeSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(
+                {"error": _first_serializer_error(serializer.errors)},
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+
+        data = serializer.validated_data
+        try:
+            revoked_count = change_admin_password(
+                admin=request.user,
+                current_session=request.auth,
+                current_password=data["currentPassword"],
+                new_password=data["newPassword"],
+                revoke_other_sessions=data.get("revokeOtherSessions", True),
+                client_ip=get_client_ip(request),
+            )
+        except AuthServiceError as exc:
+            return _service_error_response(exc)
+
+        return Response(
+            {
+                "ok": True,
+                "revokedOtherSessions": revoked_count,
+                "admin": serialize_admin(request.user, include_session_stats=True),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class AdminProfilePreferencesView(NoStoreAPIView):
+    """GET/PATCH /api/admin/auth/profile/preferences — per-admin preferences in PostgreSQL."""
+
+    authentication_classes = [AdminBearerAuthentication]
+    permission_classes = [IsAuthenticatedAdmin]
+    throttle_classes = [AdminAuthenticatedThrottle]
+
+    def get(self, request):
+        return Response(
+            {"admin": serialize_admin(request.user, include_session_stats=True)},
+            status=status.HTTP_200_OK,
+        )
+
+    def patch(self, request):
+        serializer = PreferencesUpdateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(
+                {"error": _first_serializer_error(serializer.errors)},
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+
+        update_admin_preferences(admin=request.user, updates=serializer.validated_data)
+        return Response(
+            {"admin": serialize_admin(request.user, include_session_stats=True)},
+            status=status.HTTP_200_OK,
+        )
+
+
+class AdminProfileRevokeOtherSessionsView(NoStoreAPIView):
+    """POST /api/admin/auth/profile/revoke-other-sessions — signs out other devices."""
+
+    authentication_classes = [AdminBearerAuthentication]
+    permission_classes = [IsAuthenticatedAdmin]
+    throttle_classes = [AdminAuthenticatedThrottle]
+
+    def post(self, request):
+        revoked = revoke_other_admin_sessions(admin=request.user, current_session=request.auth)
+        return Response(
+            {
+                "ok": True,
+                "revokedOtherSessions": revoked,
+                "admin": serialize_admin(request.user, include_session_stats=True),
+            },
+            status=status.HTTP_200_OK,
+        )

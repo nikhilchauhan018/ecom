@@ -42,6 +42,15 @@ export const adminAuthStore = {
     notify();
   },
 
+  updateAdmin(admin) {
+    if (!admin || !memoryToken) return;
+    authState = {
+      ...authState,
+      admin,
+    };
+    notify();
+  },
+
   clearSession() {
     memoryToken = '';
     authState = {
@@ -53,8 +62,19 @@ export const adminAuthStore = {
   },
 };
 
-async function apiRequest(path, { method = 'GET', body, auth = false } = {}) {
-  const headers = { 'Content-Type': 'application/json' };
+export function isSafeAvatarSrc(url) {
+  if (typeof url !== 'string' || !url.trim()) return false;
+  const trimmed = url.trim();
+  if (trimmed.startsWith('https://')) return true;
+  if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) return true;
+  return false;
+}
+
+async function apiRequest(path, { method = 'GET', body, formData, auth = false } = {}) {
+  const headers = {};
+  if (!formData) {
+    headers['Content-Type'] = 'application/json';
+  }
   if (auth && memoryToken) {
     headers.Authorization = `Bearer ${memoryToken}`;
   }
@@ -64,7 +84,7 @@ async function apiRequest(path, { method = 'GET', body, auth = false } = {}) {
     response = await fetch(`${API_BASE}${path}`, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: formData || (body !== undefined ? JSON.stringify(body) : undefined),
     });
   } catch {
     throw new Error('Unable to reach the admin authentication server. Please try again.');
@@ -176,6 +196,78 @@ export function revokeAdminInvite(inviteId) {
     method: 'DELETE',
     auth: true,
   });
+}
+
+export async function fetchAdminProfile() {
+  const data = await apiRequest('/profile', { auth: true });
+  if (data.admin) adminAuthStore.updateAdmin(data.admin);
+  return data.admin;
+}
+
+export async function updateAdminProfile({ firstName, lastName, username, email }) {
+  const data = await apiRequest('/profile', {
+    method: 'PATCH',
+    auth: true,
+    body: { firstName, lastName, username, email },
+  });
+  if (data.admin) adminAuthStore.updateAdmin(data.admin);
+  return data.admin;
+}
+
+export async function uploadAdminAvatar(file) {
+  const formData = new FormData();
+  formData.append('avatar', file);
+  const data = await apiRequest('/profile/avatar', {
+    method: 'POST',
+    auth: true,
+    formData,
+  });
+  if (data.admin) adminAuthStore.updateAdmin(data.admin);
+  return data.admin;
+}
+
+export async function deleteAdminAvatar() {
+  const data = await apiRequest('/profile/avatar', {
+    method: 'DELETE',
+    auth: true,
+  });
+  if (data.admin) adminAuthStore.updateAdmin(data.admin);
+  return data.admin;
+}
+
+export async function changeAdminPassword({
+  currentPassword,
+  newPassword,
+  confirmPassword,
+  revokeOtherSessions = true,
+}) {
+  const data = await apiRequest('/profile/password', {
+    method: 'POST',
+    auth: true,
+    body: { currentPassword, newPassword, confirmPassword, revokeOtherSessions },
+  });
+  if (data.admin) adminAuthStore.updateAdmin(data.admin);
+  return data;
+}
+
+export async function updateAdminPreferences(preferences) {
+  const data = await apiRequest('/profile/preferences', {
+    method: 'PATCH',
+    auth: true,
+    body: preferences,
+  });
+  if (data.admin) adminAuthStore.updateAdmin(data.admin);
+  return data.admin;
+}
+
+export async function revokeOtherAdminSessions() {
+  const data = await apiRequest('/profile/revoke-other-sessions', {
+    method: 'POST',
+    auth: true,
+    body: {},
+  });
+  if (data.admin) adminAuthStore.updateAdmin(data.admin);
+  return data;
 }
 
 export function validatePasswordClient(password) {

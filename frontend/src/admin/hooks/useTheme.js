@@ -12,5 +12,5 @@ export function useTheme() {
     try { localStorage.setItem(KEY, theme); } catch { /* storage blocked: ignore */ }
   }, [theme]);
   const toggle = useCallback(() => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), []);
-  return { theme, toggle };
+  return { theme, toggle, setTheme };
 }
