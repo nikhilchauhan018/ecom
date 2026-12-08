@@ -1,16 +1,21 @@
-import { customersMock } from '../../data/customers.mock';
+import { buildQueryString, ecommerceRequest } from './ecommerceClient';
 
-const delay = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 120));
-
-export async function listCustomers({ search = '', status = '' } = {}) {
-  const query = String(search).trim().toLowerCase();
-  const data = customersMock.filter((customer) => {
-    const searchable = `${customer.name} ${customer.email} ${customer.phone}`.toLowerCase();
-    return (!query || searchable.includes(query)) && (!status || customer.status === status);
-  });
-  return delay({ data, meta: { total: data.length } });
+export function listCustomers({ search = '', status = '' } = {}) {
+  return ecommerceRequest(`/customers${buildQueryString({ search, status })}`);
 }
 
-export async function getCustomer(id) {
-  return delay(customersMock.find((customer) => customer.id === String(id)) ?? null);
+export function getCustomer(id) {
+  return ecommerceRequest(`/customers/${encodeURIComponent(id)}`, { allowNotFoundNull: true });
+}
+
+export function createCustomer(payload) {
+  return ecommerceRequest('/customers', { method: 'POST', body: payload });
+}
+
+export function updateCustomer(id, payload) {
+  return ecommerceRequest(`/customers/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: payload,
+    allowNotFoundNull: true,
+  });
 }

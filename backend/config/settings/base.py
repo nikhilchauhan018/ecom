@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "apps.common",
     "apps.admin_auth",
     "apps.dashboard",
+    "apps.ecommerce",
 ]
 
 MIDDLEWARE = [

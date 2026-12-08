@@ -1,22 +1,35 @@
-import { shippingMethodsMock, shippingZones } from '../../data/shipping.mock';
+import { buildQueryString, ecommerceRequest } from './ecommerceClient';
 
-const delay = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 120));
+export function listShippingMethods({ search = '', zoneId = '', status = '' } = {}) {
+  return ecommerceRequest(`/shipping/methods${buildQueryString({ search, zoneId, status })}`);
+}
 
-export async function listShippingMethods({ search = '', zoneId = '', status = '' } = {}) {
-  const query = String(search).trim().toLowerCase();
-  const data = shippingMethodsMock.filter((method) => {
-    const searchable = `${method.name} ${method.carrier} ${method.zoneName}`.toLowerCase();
-    return (!query || searchable.includes(query))
-      && (!zoneId || method.zoneId === zoneId)
-      && (!status || method.status === status);
+export function getShippingMetadata() {
+  return ecommerceRequest('/shipping/zones');
+}
+
+export function getShippingMethod(id) {
+  return ecommerceRequest(`/shipping/methods/${encodeURIComponent(id)}`, {
+    allowNotFoundNull: true,
   });
-  return delay({ data, meta: { total: data.length } });
 }
 
-export async function getShippingMetadata() {
-  return delay({ zones: shippingZones, statuses: ['active', 'draft'] });
+export function createShippingZone(payload) {
+  return ecommerceRequest('/shipping/zones', { method: 'POST', body: payload });
 }
 
-export async function getShippingMethod(id) {
-  return delay(shippingMethodsMock.find((method) => method.id === String(id)) ?? null);
+export function createShippingMethod(payload) {
+  return ecommerceRequest('/shipping/methods', { method: 'POST', body: payload });
+}
+
+export function updateShippingMethod(id, payload) {
+  return ecommerceRequest(`/shipping/methods/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: payload,
+    allowNotFoundNull: true,
+  });
+}
+
+export function deleteShippingMethod(id) {
+  return ecommerceRequest(`/shipping/methods/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }

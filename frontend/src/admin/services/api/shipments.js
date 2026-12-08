@@ -1,16 +1,17 @@
-import { shipmentsMock } from '../../data/shipments.mock';
+import { buildQueryString, ecommerceRequest } from './ecommerceClient';
 
-const delay = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 120));
-
-export async function listShipments({ search = '', status = '' } = {}) {
-  const query = String(search).trim().toLowerCase();
-  const data = shipmentsMock.filter((shipment) => {
-    const searchable = `${shipment.id} ${shipment.orderNumber} ${shipment.trackingNumber} ${shipment.courier} ${shipment.customer.name} ${shipment.customer.email}`.toLowerCase();
-    return (!query || searchable.includes(query)) && (!status || shipment.status === status);
-  });
-  return delay({ data, meta: { total: data.length } });
+export function listShipments({ search = '', status = '' } = {}) {
+  return ecommerceRequest(`/shipments${buildQueryString({ search, status })}`);
 }
 
-export async function getShipment(id) {
-  return delay(shipmentsMock.find((shipment) => shipment.id === String(id)) ?? null);
+export function getShipment(id) {
+  return ecommerceRequest(`/shipments/${encodeURIComponent(id)}`, { allowNotFoundNull: true });
+}
+
+export function updateShipment(id, payload) {
+  return ecommerceRequest(`/shipments/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: payload,
+    allowNotFoundNull: true,
+  });
 }

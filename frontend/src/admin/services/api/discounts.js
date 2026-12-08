@@ -1,20 +1,27 @@
-import { discountsMock } from '../../data/discounts.mock';
+import { buildQueryString, ecommerceRequest } from './ecommerceClient';
 
-const delay = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 120));
-
-export async function listDiscounts({ search = '', status = '', type = '' } = {}) {
-  const query = String(search).trim().toLowerCase();
-  const data = discountsMock.filter((discount) => {
-    const searchable = `${discount.code} ${discount.name}`.toLowerCase();
-    return (!query || searchable.includes(query))
-      && (!status || discount.status === status)
-      && (!type || discount.type === type);
-  });
-  return delay({ data, meta: { total: data.length } });
+export function listDiscounts({ search = '', status = '', type = '' } = {}) {
+  return ecommerceRequest(`/discounts${buildQueryString({ search, status, type })}`);
 }
 
-export async function getDiscount(id) {
-  return delay(discountsMock.find((discount) => discount.id === String(id)) ?? null);
+export function getDiscount(id) {
+  return ecommerceRequest(`/discounts/${encodeURIComponent(id)}`, { allowNotFoundNull: true });
+}
+
+export function createDiscount(payload) {
+  return ecommerceRequest('/discounts', { method: 'POST', body: payload });
+}
+
+export function updateDiscount(id, payload) {
+  return ecommerceRequest(`/discounts/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: payload,
+    allowNotFoundNull: true,
+  });
+}
+
+export function deleteDiscount(id) {
+  return ecommerceRequest(`/discounts/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 export function calculateCouponDiscount(coupon, subtotal) {
@@ -27,48 +34,20 @@ export function calculateCouponDiscount(coupon, subtotal) {
   return Math.min(base, Math.round((base * pct) / 100));
 }
 
-export async function validateDiscountCode(code, subtotal = 0) {
-  const normalized = String(code || '').trim().toUpperCase();
-  if (!normalized) {
-    return delay({ valid: false, error: 'Please enter a coupon code.' });
-  }
-
-  const found = discountsMock.find((item) => String(item.code || '').toUpperCase() === normalized);
-  if (!found) {
-    return delay({ valid: false, error: `Coupon "${normalized}" was not found.` });
-  }
-  if (found.status !== 'active') {
-    return delay({ valid: false, error: `Coupon "${normalized}" is currently ${found.status}.` });
-  }
-  if (Number(found.usageLimit) > 0 && Number(found.usageCount) >= Number(found.usageLimit)) {
-    return delay({ valid: false, error: `Coupon "${normalized}" has reached its redemption limit.` });
-  }
-
-  const coupon = {
-    id: found.id,
-    code: found.code,
-    name: found.name,
-    type: found.type,
-    value: Number(found.value) || 0,
-  };
-  const discountAmount = calculateCouponDiscount(coupon, subtotal);
-  return delay({
-    valid: true,
-    coupon,
-    discountAmount,
-    message:
-      coupon.type === 'fixed'
-        ? `Coupon ${coupon.code} applied (${coupon.name}).`
-        : `Coupon ${coupon.code} applied (${coupon.value}% off).`,
+export function validateDiscountCode(code, subtotal = 0) {
+  return ecommerceRequest('/discounts/validate', {
+    method: 'POST',
+    auth: false,
+    prefix: '/api/ecommerce',
+    body: { code, subtotal },
   });
 }
 
-export async function recordDiscountUsage(code) {
-  const normalized = String(code || '').trim().toUpperCase();
-  if (!normalized) return null;
-  const found = discountsMock.find((item) => String(item.code || '').toUpperCase() === normalized);
-  if (!found) return null;
-  found.usageCount = (Number(found.usageCount) || 0) + 1;
-  return { ...found };
+export function recordDiscountUsage(code) {
+  return ecommerceRequest('/discounts/redeem', {
+    method: 'POST',
+    auth: false,
+    prefix: '/api/ecommerce',
+    body: { code },
+  });
 }
-
