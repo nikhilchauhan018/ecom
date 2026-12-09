@@ -240,6 +240,9 @@ def _sync_order_downstream(order: Order) -> None:
     )
     sync_invoice_for_order(order)
     sync_shipment_for_order(order)
+    from apps.payments.services import sync_transaction_for_order
+
+    sync_transaction_for_order(order)
 
 
 def _parse_non_negative_int(value, *, default: int = 0) -> int:
@@ -750,9 +753,19 @@ class OrderFormOptionsView(ProtectedEcommerceAPIView):
                         "image": var.image or (prod.images[0] if prod.images else ""),
                     }
                 )
+        from apps.payments.models import PaymentMethod
+
+        configured_methods = list(
+            PaymentMethod.objects.filter(enabled=True).order_by("display_order", "created_at")
+        )
+        payment_methods = (
+            [{"code": m.code, "label": m.name} for m in configured_methods]
+            if configured_methods
+            else PAYMENT_METHODS
+        )
         return Response(
             {
-                "paymentMethods": PAYMENT_METHODS,
+                "paymentMethods": payment_methods,
                 "customers": customers,
                 "products": products,
             },
@@ -838,17 +851,27 @@ class OrderRefundView(ProtectedEcommerceAPIView):
             )
             if order is None:
                 return Response({"error": "Order not found."}, status=status.HTTP_404_NOT_FOUND)
+            from apps.payments.models import PaymentTransaction
+            from apps.payments.services import sync_order_refund_to_transaction
+
             amount = serializer.validated_data["amount"]
-            if amount > order.total:
+            linked_txn = PaymentTransaction.objects.select_for_update().filter(order=order).first()
+            already_refunded = linked_txn.refunded_amount if linked_txn is not None else 0
+            remaining = max(0, order.total - already_refunded)
+            if amount > remaining:
                 return error_response(
                     EcommerceServiceError(
-                        "Refund amount cannot exceed the order total.",
+                        "Refund amount cannot exceed the remaining "
+                        f"refundable balance ({remaining}).",
                         status_code=422,
                         code="invalid_refund",
                     )
                 )
+            total_refunded = already_refunded + amount
             order.payment_status = (
-                PaymentStatus.PARTIALLY_REFUNDED if amount < order.total else PaymentStatus.REFUNDED
+                PaymentStatus.PARTIALLY_REFUNDED
+                if total_refunded < order.total
+                else PaymentStatus.REFUNDED
             )
             history = list(order.history or [])
             history.append(
@@ -865,6 +888,12 @@ class OrderRefundView(ProtectedEcommerceAPIView):
             order.history = history
             order.save(update_fields=["payment_status", "history", "updated_at"])
             _sync_order_downstream(order)
+            sync_order_refund_to_transaction(
+                order,
+                amount=amount,
+                reason=serializer.validated_data.get("reason", ""),
+                actor=request.user.name,
+            )
         invalidate_ecommerce_cache()
         log_ecommerce_activity(
             admin=request.user,

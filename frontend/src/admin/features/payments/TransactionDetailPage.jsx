@@ -131,6 +131,7 @@ export default function TransactionDetailPage() {
   }
 
   const refundable = canRefundTransaction(transaction);
+  const txnLabel = transaction.code || transaction.id;
 
   return (
     <div className="tw-flex tw-flex-col tw-gap-5">
@@ -140,10 +141,10 @@ export default function TransactionDetailPage() {
             { label: 'Dashboard', to: '/ecommerce' },
             { label: 'Payments' },
             { label: 'Transactions', to: '/ecommerce/payments/transactions' },
-            { label: transaction.id },
+            { label: txnLabel },
           ]} />
           <div className="tw-mt-2 tw-flex tw-flex-wrap tw-items-center tw-gap-3">
-            <h1 className="tw-text-2xl tw-font-semibold">{transaction.id}</h1>
+            <h1 className="tw-text-2xl tw-font-semibold">{txnLabel}</h1>
             <Pill tone={transactionStatusTone(transaction.status)}>
               {transactionStatusLabel(transaction.status)}
             </Pill>
@@ -198,9 +199,13 @@ export default function TransactionDetailPage() {
               <div className="tw-rounded-lg tw-border tw-border-solid tw-border-hair tw-bg-page tw-p-4">
                 <div className="tw-text-xs tw-uppercase tw-text-muted">Linked order</div>
                 <div className="tw-mt-1">
-                  <Link to={`/ecommerce/orders/${transaction.orderId}`} className="link-brand tw-font-semibold">
-                    {transaction.orderNumber}
-                  </Link>
+                  {transaction.orderId ? (
+                    <Link to={`/ecommerce/orders/${transaction.orderId}`} className="link-brand tw-font-semibold">
+                      {transaction.orderNumber || 'View order'}
+                    </Link>
+                  ) : (
+                    <span className="tw-font-semibold">{transaction.orderNumber || 'Standalone payment'}</span>
+                  )}
                 </div>
                 <div className="tw-mt-1 tw-text-xs tw-text-muted">{transaction.gatewayMessage}</div>
               </div>
@@ -284,13 +289,17 @@ export default function TransactionDetailPage() {
         <div className="tw-flex tw-flex-col tw-gap-5">
           <Card title="Customer">
             <div className="tw-space-y-1.5 tw-text-sm">
-              <div className="tw-font-semibold">{transaction.customer.name}</div>
-              <div>
-                <a className="link-brand" href={`mailto:${transaction.customer.email}`}>
-                  {transaction.customer.email}
-                </a>
-              </div>
-              <div className="tw-text-muted">{transaction.customer.phone}</div>
+              <div className="tw-font-semibold">{transaction.customer.name || 'Guest customer'}</div>
+              {transaction.customer.email && (
+                <div>
+                  <a className="link-brand" href={`mailto:${transaction.customer.email}`}>
+                    {transaction.customer.email}
+                  </a>
+                </div>
+              )}
+              {transaction.customer.phone && (
+                <div className="tw-text-muted">{transaction.customer.phone}</div>
+              )}
             </div>
           </Card>
 
@@ -339,8 +348,8 @@ export default function TransactionDetailPage() {
 
       <ConfirmActionModal
         show={showDelete}
-        title={`Delete ${transaction.id}?`}
-        message={`This will permanently remove transaction ${transaction.id} (${transaction.orderNumber}) from the ledger.`}
+        title={`Delete ${txnLabel}?`}
+        message={`This will permanently remove transaction ${txnLabel}${transaction.orderNumber ? ` (${transaction.orderNumber})` : ''} from the ledger.`}
         confirmLabel="Delete transaction"
         danger
         busy={saving}

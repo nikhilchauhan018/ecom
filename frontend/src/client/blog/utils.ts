@@ -67,7 +67,10 @@ export function formatDateTime(iso: string): string {
   return d ? dateTimeFormatter.format(d) : '—';
 }
 
+const LOCAL_BLOG_MEDIA_RE = /^\/api\/blog\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function isHttpsUrl(value: string): boolean {
+  if (LOCAL_BLOG_MEDIA_RE.test(value)) return true;
   try {
     return new URL(value).protocol === 'https:';
   } catch {

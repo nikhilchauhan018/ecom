@@ -24,7 +24,7 @@ export function PostEditorView({ postId, onBack }: Props) {
   const [tags, setTags] = useState<TermWithCount[]>([]);
   const [draft, setDraft] = useState<PostInput>(emptyPostInput);
   const [savedJson, setSavedJson] = useState(() => JSON.stringify(emptyPostInput()));
-  const [slugTouched, setSlugTouched] = useState(postId !== null);
+  const [slugTouched, setSlugTouched] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [serverErrors, setServerErrors] = useState<{ forJson: string; errors: FieldErrors } | null>(null);
   const [banner, setBanner] = useState<Banner>(null);
@@ -57,6 +57,7 @@ export function PostEditorView({ postId, onBack }: Props) {
           setRecord(post.data);
           setDraft(input);
           setSavedJson(JSON.stringify(input));
+          setSlugTouched(input.slug !== slugify(input.title));
         }
         setLoad('ready');
       })
@@ -119,6 +120,7 @@ export function PostEditorView({ postId, onBack }: Props) {
       setRecord(res.data);
       setDraft(input);
       setSavedJson(JSON.stringify(input));
+      setSlugTouched(input.slug !== slugify(input.title));
       setSubmitted(false);
       setServerErrors(null);
       setBanner({ kind: 'success', text: 'Post saved.' });
@@ -166,7 +168,19 @@ export function PostEditorView({ postId, onBack }: Props) {
         <div className="bl-main">
           <div className="bl-card">
             <TextField label="Title" required value={draft.title} counter={{ value: draft.title.length, max: LIMITS.title }} error={errors['title']} onChange={(e) => patch(slugTouched ? { title: e.target.value } : { title: e.target.value, slug: slugify(e.target.value) })} />
-            <TextField label="Permalink" required value={draft.slug} hint={`Preview: yoursite.com/blog/${draft.slug || '…'}`} error={errors['slug']} onChange={(e) => { setSlugTouched(true); patch({ slug: normalizeSlugInput(e.target.value) }); }} onBlur={() => patch({ slug: slugify(draft.slug) })} />
+            <TextField label="Permalink" required value={draft.slug} hint={`Preview: /blog/${draft.slug || '…'}`} error={errors['slug']} onChange={(e) => { setSlugTouched(true); patch({ slug: normalizeSlugInput(e.target.value) }); }} onBlur={() => patch({ slug: slugify(draft.slug) })} />
+            {slugTouched && draft.slug !== slugify(draft.title) && (
+              <button
+                type="button"
+                className="bl-link bl-link-left"
+                onClick={() => {
+                  setSlugTouched(false);
+                  patch({ slug: slugify(draft.title) });
+                }}
+              >
+                Sync permalink from title
+              </button>
+            )}
             <TextAreaField label="Excerpt" rows={3} value={draft.excerpt} counter={{ value: draft.excerpt.length, max: LIMITS.excerpt }} hint="A short summary shown in the blog list." error={errors['excerpt']} onChange={(e) => patch({ excerpt: e.target.value })} />
           </div>
 

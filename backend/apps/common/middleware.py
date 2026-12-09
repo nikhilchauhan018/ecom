@@ -21,7 +21,10 @@ class RequestShieldMiddleware:
         if path.startswith("/api/"):
             clean_path = path.rstrip("/")
             is_avatar_upload = clean_path == "/api/admin/auth/profile/avatar"
-            is_media_upload = clean_path == "/api/admin/pages/upload-image"
+            is_media_upload = clean_path in (
+                "/api/admin/pages/upload-image",
+                "/api/admin/blog/upload-image",
+            )
             is_auth_path = path.startswith("/api/admin/auth/") and not is_avatar_upload
             if is_auth_path:
                 limit = self.max_auth_bytes

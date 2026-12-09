@@ -151,7 +151,7 @@ export default function TransactionsPage() {
     const csv = [
       ['Transaction ID', 'Charge ID', 'Order', 'Customer', 'Email', 'Method', 'Amount', 'Fee', 'Refunded', 'Net', 'Status', 'Date'],
       ...rows.map((item) => [
-        item.id,
+        item.code || item.id,
         item.chargeId,
         item.orderNumber,
         item.customer.name,
@@ -183,9 +183,10 @@ export default function TransactionsPage() {
     setNotice(null);
     try {
       const updated = await refundTransaction(refundTarget.id, { amount, reason });
+      const label = updated.code || updated.id;
       setNotice({
         tone: 'success',
-        text: `Refund of ${formatMoney(amount)} processed for ${updated.id}.`,
+        text: `Refund of ${formatMoney(amount)} processed for ${label}.`,
       });
       setRefundTarget(null);
       reload();
@@ -197,15 +198,16 @@ export default function TransactionsPage() {
   };
 
   const requestDelete = (txn) => {
+    const label = txn.code || txn.id;
     setConfirmState({
-      title: `Delete ${txn.id}?`,
-      message: `This will permanently remove transaction ${txn.id} (${txn.orderNumber}) from the ledger.`,
+      title: `Delete ${label}?`,
+      message: `This will permanently remove transaction ${label}${txn.orderNumber ? ` (${txn.orderNumber})` : ''} from the ledger.`,
       confirmLabel: 'Delete transaction',
       danger: true,
       action: async () => {
         const outcome = await deleteTransaction(txn.id);
         if (!outcome.deleted) throw new Error('Unable to delete transaction.');
-        setNotice({ tone: 'success', text: `Transaction ${txn.id} deleted.` });
+        setNotice({ tone: 'success', text: `Transaction ${label} deleted.` });
       },
     });
   };

@@ -10,4 +10,8 @@ urlpatterns = [
     path("api/ecommerce/", include("apps.ecommerce.public_urls")),
     path("api/admin/pages/", include("apps.pages.urls")),
     path("api/pages/", include("apps.pages.public_urls")),
+    path("api/admin/blog/", include("apps.blog.urls")),
+    path("api/blog/", include("apps.blog.public_urls")),
+    path("api/admin/payments/", include("apps.payments.urls")),
+    path("api/payments/", include("apps.payments.public_urls")),
 ]
