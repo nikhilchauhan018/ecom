@@ -377,6 +377,17 @@ export default function PaymentMethodCard({
   const handleFilePick = (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+    if (!allowedTypes.includes(file.type)) {
+      setLocalError('Logo image must be a PNG, JPEG, WebP, or GIF file.');
+      event.target.value = '';
+      return;
+    }
+    if (file.size > 400 * 1024) {
+      setLocalError('Logo image must be under 400 KB.');
+      event.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {

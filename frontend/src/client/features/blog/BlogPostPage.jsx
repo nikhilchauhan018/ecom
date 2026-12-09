@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { getPublishedPostBySlug, listPosts, listTerms } from '../../blog/services/blogService';
+import {
+  getPublishedPostBySlug,
+  listPublicPosts,
+  listPublicTerms,
+  resolveBlogImageUrl,
+} from '../../blog/services/blogService';
 import { safeAssetSrc } from '../../../admin/features/appearance/appearanceUtils';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ROUTES } from '../../config/constants';
@@ -47,7 +52,7 @@ function ArticleBlock({ block }) {
       );
 
     case 'image': {
-      const src = safeAssetSrc(block.url);
+      const src = safeAssetSrc(resolveBlogImageUrl(block.url));
       if (!src) return null;
       return (
         <figure className="tw-m-0 tw-overflow-hidden tw-rounded-2xl tw-border tw-border-[var(--c-line)]">
@@ -85,9 +90,9 @@ export function BlogPostPage() {
     let active = true;
     Promise.all([
       getPublishedPostBySlug(slug),
-      listPosts({ search: '', status: 'published', categoryId: 'all', page: 1, pageSize: 10 }),
-      listTerms('category'),
-      listTerms('tag'),
+      listPublicPosts({ search: '', status: 'published', categoryId: 'all', page: 1, pageSize: 10 }),
+      listPublicTerms('category'),
+      listPublicTerms('tag'),
     ])
       .then(([postRes, allRes, catsRes, tagsRes]) => {
         if (!active) return;
@@ -150,7 +155,7 @@ export function BlogPostPage() {
     );
   }
 
-  const coverSrc = safeAssetSrc(post.imageUrl);
+  const coverSrc = safeAssetSrc(resolveBlogImageUrl(post.imageUrl));
   const dateLabel = formatDate(post.publishedAt || post.createdAt);
 
   return (

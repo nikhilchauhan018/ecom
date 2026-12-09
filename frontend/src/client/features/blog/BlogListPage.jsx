@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { listPosts, listTerms } from '../../blog/services/blogService';
+import {
+  listPublicPosts,
+  listPublicTerms,
+  resolveBlogImageUrl,
+} from '../../blog/services/blogService';
 import { safeAssetSrc } from '../../../admin/features/appearance/appearanceUtils';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Icon } from '../../components/ui/Icon';
@@ -37,8 +41,8 @@ export function BlogListPage() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      listPosts({ search: '', status: 'published', categoryId: 'all', page: 1, pageSize: 50 }),
-      listTerms('category'),
+      listPublicPosts({ search: '', status: 'published', categoryId: 'all', page: 1, pageSize: 50 }),
+      listPublicTerms('category'),
     ])
       .then(([postsRes, catsRes]) => {
         if (!active) return;
@@ -148,7 +152,7 @@ export function BlogListPage() {
       ) : (
         <div className="tw-mt-8 tw-grid tw-grid-cols-1 sm:tw-grid-cols-2 lg:tw-grid-cols-3 tw-gap-6">
           {visiblePosts.map((post, idx) => {
-            const coverSrc = safeAssetSrc(post.imageUrl);
+            const coverSrc = safeAssetSrc(resolveBlogImageUrl(post.imageUrl));
             const categoryName = post.categoryId ? categoryMap.get(post.categoryId) : 'Journal';
             const readMins = estimateReadMinutes(post.blocks);
             const dateLabel = formatDate(post.publishedAt || post.createdAt);

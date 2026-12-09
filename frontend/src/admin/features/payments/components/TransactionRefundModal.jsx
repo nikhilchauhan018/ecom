@@ -28,7 +28,7 @@ export default function TransactionRefundModal({ transaction, busy = false, onSu
       <Form onSubmit={handleSubmit}>
         <Modal.Header closeButton={!busy} className="tw-border-hair">
           <Modal.Title className="tw-text-base tw-font-semibold">
-            Issue refund {transaction ? `· ${transaction.id}` : ''}
+            Issue refund {transaction ? `· ${transaction.code || transaction.id}` : ''}
           </Modal.Title>
         </Modal.Header>
         <Modal.Body className="tw-space-y-4">

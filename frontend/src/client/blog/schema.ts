@@ -43,12 +43,14 @@ export const slugSchema = z
   .max(LIMITS.slug, `Use ${LIMITS.slug} characters or fewer`)
   .regex(SLUG_RE, 'Use lowercase letters, numbers and single hyphens only');
 
+const LOCAL_BLOG_MEDIA_RE = /^\/api\/blog\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const httpsUrl = z
   .string()
   .trim()
   .max(2048, 'URL is too long')
   .refine((v) => {
-    if (v === '') return true;
+    if (v === '' || LOCAL_BLOG_MEDIA_RE.test(v)) return true;
     try {
       return new URL(v).protocol === 'https:';
     } catch {

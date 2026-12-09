@@ -64,7 +64,7 @@ export function TermsView({ kind }: { kind: TermKind }) {
   function startEdit(t: TermWithCount) {
     setForm({ name: t.name, slug: t.slug, description: t.description });
     setEditingId(t.id);
-    setSlugTouched(true);
+    setSlugTouched(t.slug !== slugify(t.name));
     setErrors({});
     setNotice(null);
   }
@@ -180,6 +180,18 @@ export function TermsView({ kind }: { kind: TermKind }) {
             <p className="bl-hint">{copy.hint}</p>
             <TextField label="Name" required value={form.name} counter={{ value: form.name.length, max: LIMITS.termName }} error={errors['name']} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value, ...(slugTouched ? {} : { slug: slugify(e.target.value) }) }))} />
             <TextField label="Permalink" required value={form.slug} error={errors['slug']} onChange={(e) => { setSlugTouched(true); setForm((f) => ({ ...f, slug: normalizeSlugInput(e.target.value) })); }} onBlur={() => setForm((f) => ({ ...f, slug: slugify(f.slug) }))} />
+            {slugTouched && form.slug !== slugify(form.name) && (
+              <button
+                type="button"
+                className="bl-link bl-link-left"
+                onClick={() => {
+                  setSlugTouched(false);
+                  setForm((f) => ({ ...f, slug: slugify(f.name) }));
+                }}
+              >
+                Sync permalink from name
+              </button>
+            )}
             {kind === 'category' && <TextAreaField label="Description" rows={3} value={form.description} counter={{ value: form.description.length, max: LIMITS.termDescription }} error={errors['description']} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />}
             <div className="bl-row">
               <button type="submit" className="bl-btn bl-btn-primary" disabled={saving}>{saving ? 'Saving…' : editingId === null ? `Add ${copy.singular}` : 'Save changes'}</button>

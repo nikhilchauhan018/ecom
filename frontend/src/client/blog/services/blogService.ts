@@ -1,203 +1,272 @@
-import type { ZodType } from 'zod';
-import type { FieldErrors, Result, ServiceError, PostRecord, PostsList, PostsQuery, Term, TermKind, TermWithCount } from '../types';
-import { issuesToErrors, newId, validateImageFile } from '../utils';
-import { postInputSchema, termInputSchema, type PostInput } from '../schema';
+import type {
+  FieldErrors,
+  PostRecord,
+  PostsList,
+  PostsQuery,
+  Result,
+  ServiceError,
+  Term,
+  TermKind,
+  TermWithCount,
+} from '../types';
+import { issuesToErrors, validateImageFile } from '../utils';
+import { postInputSchema, termInputSchema } from '../schema';
+import { adminAuthStore } from '../../../admin/services/api/adminAuth';
 
 /**
- * In-memory mock of the blog API. Replace this file with real fetch() calls;
- * keep the function names, arguments and Result<T> shape so no component changes.
- *
- * SERVER: re-validate input, check admin permission, add CSRF protection and
- * rate limiting, and enforce unique indexes on (posts.slug) and (terms.kind, terms.slug).
+ * Live API client for the Blog section (/api/admin/blog/* and /api/blog/*).
+ * Preserves the exact Result<T> contract expected by all Blog admin and storefront components.
  */
+
+const API_ORIGIN =
+  typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL
+    ? String(import.meta.env.VITE_API_URL).replace(/\/$/, '')
+    : '';
+
+const ADMIN_BASE = `${API_ORIGIN}/api/admin/blog`;
+const PUBLIC_BASE = `${API_ORIGIN}/api/blog`;
 
 const MAX_SEARCH_LENGTH = 100;
 
-let latencyMs = 0;
-export function setBlogServiceLatency(ms: number): void {
-  latencyMs = Math.max(0, Math.floor(ms));
-}
-const wait = (): Promise<void> => (latencyMs === 0 ? Promise.resolve() : new Promise((r) => setTimeout(r, latencyMs)));
-
-const STAMP = '2026-09-12T09:00:00.000Z';
-const term = (id: number, name: string, slug: string, description = ''): Term => ({ id, name, slug, description, createdAt: STAMP });
-
-function createSeed() {
-  const post = (id: number, title: string, slug: string, categoryId: number | null, tagIds: number[], status: PostInput['status']): PostRecord => ({
-    id,
-    title,
-    slug,
-    excerpt: '',
-    status,
-    categoryId,
-    tagIds,
-    imageUrl: '',
-    blocks: [{ id: `b-${id}-1`, type: 'text', text: 'Sample content for this post.' }],
-    seoTitle: '',
-    seoDescription: '',
-    noindex: false,
-    author: 'Admin',
-    createdAt: `2026-09-1${id}T09:00:00.000Z`,
-    updatedAt: `2026-09-1${id}T09:00:00.000Z`,
-    publishedAt: status === 'published' ? `2026-09-1${id}T09:00:00.000Z` : null,
-  });
-  return {
-    posts: [
-      post(1, 'How to pick the right size online', 'how-to-pick-the-right-size', 2, [1], 'published'),
-      post(2, 'Care guide for linen shirts', 'care-guide-for-linen-shirts', 3, [2, 3], 'published'),
-      post(3, 'Festive collection is here', 'festive-collection-is-here', 1, [4], 'published'),
-      post(4, 'Behind the scenes at our studio', 'behind-the-scenes', null, [], 'draft'),
-    ],
-    terms: {
-      category: [term(1, 'News', 'news'), term(2, 'Style guides', 'style-guides', 'Fit and styling help'), term(3, 'Care tips', 'care-tips')],
-      tag: [term(1, 'sizing', 'sizing'), term(2, 'linen', 'linen'), term(3, 'washing', 'washing'), term(4, 'festive', 'festive')],
-    } as Record<TermKind, Term[]>,
-    nextPostId: 5,
-    nextTermId: { category: 4, tag: 5 } as Record<TermKind, number>,
-  };
-}
-
-let db = createSeed();
-export function resetBlogDb(): void {
-  db = createSeed();
-}
-
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const ok = <T,>(data: T): Result<T> => ({ ok: true, data: clone(data) });
-const fail = (code: ServiceError['code'], message: string, fieldErrors?: FieldErrors): Result<never> => ({
+const fail = (
+  code: ServiceError['code'],
+  message: string,
+  fieldErrors?: FieldErrors,
+): Result<never> => ({
   ok: false,
   error: fieldErrors ? { code, message, fieldErrors } : { code, message },
 });
 
-function validate<T>(schema: ZodType<T>, input: unknown) {
-  const parsed = schema.safeParse(input);
-  return parsed.success ? ({ ok: true, data: parsed.data } as const) : ({ ok: false, errors: issuesToErrors(parsed.error) } as const);
+function mapStatusToErrorCode(status: number, serverCode?: string): ServiceError['code'] {
+  if (
+    serverCode === 'VALIDATION' ||
+    serverCode === 'NOT_FOUND' ||
+    serverCode === 'CONFLICT' ||
+    serverCode === 'FORBIDDEN'
+  ) {
+    return serverCode;
+  }
+  if (status === 404) return 'NOT_FOUND';
+  if (status === 409) return 'CONFLICT';
+  if (status === 403 || status === 401) return 'FORBIDDEN';
+  return 'VALIDATION';
 }
 
-const SLUG_TAKEN: FieldErrors = { slug: 'This permalink is already used' };
-const postSlugTaken = (slug: string, exceptId?: number) => db.posts.some((p) => p.slug === slug && p.id !== exceptId);
-const termSlugTaken = (kind: TermKind, slug: string, exceptId?: number) => db.terms[kind].some((t) => t.slug === slug && t.id !== exceptId);
+interface RequestOptions {
+  method?: string;
+  body?: unknown;
+  formData?: FormData;
+  auth?: boolean;
+  base?: string;
+}
 
-/** Checks that the category and tags a post points to really exist. */
-function referenceErrors(data: PostInput): FieldErrors | null {
-  const errors: FieldErrors = {};
-  if (data.categoryId !== null && !db.terms.category.some((c) => c.id === data.categoryId)) errors['categoryId'] = 'Choose an existing category';
-  if (data.tagIds.some((id) => !db.terms.tag.some((t) => t.id === id))) errors['tagIds'] = 'One of the selected tags no longer exists';
-  return Object.keys(errors).length > 0 ? errors : null;
+async function blogRequest<T>(path: string, options: RequestOptions = {}): Promise<Result<T>> {
+  const { method = 'GET', body, formData, auth = true, base = ADMIN_BASE } = options;
+  const headers: Record<string, string> = {};
+  if (!formData) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (auth) {
+    const token = adminAuthStore.getToken();
+    if (!token) {
+      return fail('FORBIDDEN', 'Admin session required. Please sign in again.');
+    }
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${base}${path}`, {
+      method,
+      headers,
+      body: formData ?? (body !== undefined ? JSON.stringify(body) : undefined),
+    });
+  } catch {
+    return fail('VALIDATION', 'Unable to reach the store API server. Please try again.');
+  }
+
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  const isJson = contentType.includes('application/json');
+  let payload: Record<string, unknown> = {};
+  if (isJson) {
+    try {
+      payload = (await response.json()) as Record<string, unknown>;
+    } catch {
+      payload = {};
+    }
+  }
+
+  if (response.status === 401 && auth) {
+    adminAuthStore.clearSession();
+  }
+
+  if (!response.ok || !isJson) {
+    const serverCode = typeof payload.code === 'string' ? payload.code : undefined;
+    const message =
+      typeof payload.error === 'string' && payload.error
+        ? payload.error
+        : !isJson
+          ? 'Service is temporarily unavailable. Please try again shortly.'
+          : 'Request failed.';
+    const fieldErrors =
+      payload.fieldErrors && typeof payload.fieldErrors === 'object'
+        ? (payload.fieldErrors as FieldErrors)
+        : undefined;
+    return fail(mapStatusToErrorCode(response.status, serverCode), message, fieldErrors);
+  }
+
+  return ok(payload as T);
+}
+
+export function setBlogServiceLatency(_ms: number): void {
+  // No-op in live API mode; retained for compatibility.
+}
+
+export function resetBlogDb(): void {
+  // No-op in live API mode; retained for compatibility.
+}
+
+export function resolveBlogImageUrl(rawUrl: string): string {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/api/blog/media/') && API_ORIGIN) {
+    return `${API_ORIGIN}${trimmed}`;
+  }
+  return trimmed;
+}
+
+function buildPostsQueryString(query: PostsQuery): string {
+  const pageSize = Math.min(50, Math.max(5, Math.floor(query.pageSize) || 10));
+  const search = query.search.trim().slice(0, MAX_SEARCH_LENGTH);
+  const page = Math.max(1, Math.floor(query.page) || 1);
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    status: query.status,
+    categoryId: String(query.categoryId),
+  });
+  if (search) params.set('search', search);
+  return `?${params.toString()}`;
+}
+
+export async function listPublicPosts(query: PostsQuery): Promise<Result<PostsList>> {
+  return blogRequest<PostsList>(`/posts${buildPostsQueryString(query)}`, {
+    auth: false,
+    base: PUBLIC_BASE,
+  });
+}
+
+export async function listPublicTerms(kind: TermKind): Promise<Result<TermWithCount[]>> {
+  const res = await blogRequest<{ items: TermWithCount[] }>(`/terms/${encodeURIComponent(kind)}`, {
+    auth: false,
+    base: PUBLIC_BASE,
+  });
+  if (!res.ok) return res;
+  return ok(res.data.items);
 }
 
 export async function listPosts(query: PostsQuery): Promise<Result<PostsList>> {
-  await wait();
-  const pageSize = Math.min(50, Math.max(5, Math.floor(query.pageSize) || 10));
-  const search = query.search.trim().toLowerCase().slice(0, MAX_SEARCH_LENGTH);
-  const filtered = db.posts
-    .filter((p) => query.status === 'all' || p.status === query.status)
-    .filter((p) => query.categoryId === 'all' || p.categoryId === query.categoryId)
-    .filter((p) => search === '' || p.title.toLowerCase().includes(search))
-    .sort((a, b) => b.id - a.id);
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const page = Math.min(totalPages, Math.max(1, Math.floor(query.page) || 1));
-  return ok({ items: filtered.slice((page - 1) * pageSize, page * pageSize), total: filtered.length, page, pageSize });
+  if (!adminAuthStore.getToken() && query.status === 'published') {
+    return listPublicPosts(query);
+  }
+  return blogRequest<PostsList>(`/posts${buildPostsQueryString(query)}`);
 }
 
 export async function getPost(id: number): Promise<Result<PostRecord>> {
-  await wait();
-  const post = db.posts.find((p) => p.id === id);
-  return post ? ok(post) : fail('NOT_FOUND', 'This post no longer exists.');
+  return blogRequest<PostRecord>(`/posts/${encodeURIComponent(String(id))}`);
 }
 
 export async function getPublishedPostBySlug(slug: string): Promise<Result<PostRecord>> {
-  await wait();
   const normalized = String(slug || '').trim().toLowerCase();
-  const post = db.posts.find((p) => p.slug === normalized && p.status === 'published');
-  return post ? ok(post) : fail('NOT_FOUND', 'This article is not available.');
+  if (!normalized) return fail('NOT_FOUND', 'This article is not available.');
+  return blogRequest<PostRecord>(`/posts/${encodeURIComponent(normalized)}`, {
+    auth: false,
+    base: PUBLIC_BASE,
+  });
 }
 
 export async function createPost(input: unknown): Promise<Result<PostRecord>> {
-  await wait();
-  const v = validate(postInputSchema, input);
-  if (!v.ok) return fail('VALIDATION', 'Fix the highlighted fields.', v.errors);
-  const refs = referenceErrors(v.data);
-  if (refs) return fail('VALIDATION', 'Fix the highlighted fields.', refs);
-  if (postSlugTaken(v.data.slug)) return fail('CONFLICT', 'This permalink is already used.', SLUG_TAKEN);
-  const now = new Date().toISOString();
-  const post: PostRecord = { ...v.data, id: db.nextPostId++, author: 'Admin', createdAt: now, updatedAt: now, publishedAt: v.data.status === 'published' ? now : null };
-  db.posts.push(post);
-  return ok(post);
+  const parsed = postInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail('VALIDATION', 'Fix the highlighted fields.', issuesToErrors(parsed.error));
+  }
+  return blogRequest<PostRecord>('/posts', {
+    method: 'POST',
+    body: parsed.data,
+  });
 }
 
 export async function updatePost(id: number, input: unknown): Promise<Result<PostRecord>> {
-  await wait();
-  const existing = db.posts.find((p) => p.id === id);
-  if (!existing) return fail('NOT_FOUND', 'This post no longer exists.');
-  const v = validate(postInputSchema, input);
-  if (!v.ok) return fail('VALIDATION', 'Fix the highlighted fields.', v.errors);
-  const refs = referenceErrors(v.data);
-  if (refs) return fail('VALIDATION', 'Fix the highlighted fields.', refs);
-  if (postSlugTaken(v.data.slug, id)) return fail('CONFLICT', 'This permalink is already used.', SLUG_TAKEN);
-  const now = new Date().toISOString();
-  Object.assign(existing, v.data, { updatedAt: now, publishedAt: existing.publishedAt ?? (v.data.status === 'published' ? now : null) });
-  return ok(existing);
+  const parsed = postInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail('VALIDATION', 'Fix the highlighted fields.', issuesToErrors(parsed.error));
+  }
+  return blogRequest<PostRecord>(`/posts/${encodeURIComponent(String(id))}`, {
+    method: 'PATCH',
+    body: parsed.data,
+  });
 }
 
 export async function deletePost(id: number): Promise<Result<{ id: number }>> {
-  await wait();
-  if (!db.posts.some((p) => p.id === id)) return fail('NOT_FOUND', 'This post no longer exists.');
-  db.posts = db.posts.filter((p) => p.id !== id);
-  return ok({ id });
+  return blogRequest<{ id: number }>(`/posts/${encodeURIComponent(String(id))}`, {
+    method: 'DELETE',
+  });
 }
 
-const countPosts = (kind: TermKind, id: number) =>
-  db.posts.filter((p) => (kind === 'category' ? p.categoryId === id : p.tagIds.includes(id))).length;
-
 export async function listTerms(kind: TermKind): Promise<Result<TermWithCount[]>> {
-  await wait();
-  const items = db.terms[kind].map((t) => ({ ...t, postCount: countPosts(kind, t.id) })).sort((a, b) => a.name.localeCompare(b.name));
-  return ok(items);
+  if (!adminAuthStore.getToken()) {
+    return listPublicTerms(kind);
+  }
+  const res = await blogRequest<{ items: TermWithCount[] }>(`/terms/${encodeURIComponent(kind)}`);
+  if (!res.ok) return res;
+  return ok(res.data.items);
 }
 
 export async function createTerm(kind: TermKind, input: unknown): Promise<Result<Term>> {
-  await wait();
-  const v = validate(termInputSchema, input);
-  if (!v.ok) return fail('VALIDATION', 'Fix the highlighted fields.', v.errors);
-  if (termSlugTaken(kind, v.data.slug)) return fail('CONFLICT', 'This permalink is already used.', SLUG_TAKEN);
-  const created: Term = { ...v.data, id: db.nextTermId[kind]++, createdAt: new Date().toISOString() };
-  db.terms[kind].push(created);
-  return ok(created);
+  const parsed = termInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail('VALIDATION', 'Fix the highlighted fields.', issuesToErrors(parsed.error));
+  }
+  return blogRequest<Term>(`/terms/${encodeURIComponent(kind)}`, {
+    method: 'POST',
+    body: parsed.data,
+  });
 }
 
-export async function updateTerm(kind: TermKind, id: number, input: unknown): Promise<Result<Term>> {
-  await wait();
-  const existing = db.terms[kind].find((t) => t.id === id);
-  if (!existing) return fail('NOT_FOUND', 'This item no longer exists.');
-  const v = validate(termInputSchema, input);
-  if (!v.ok) return fail('VALIDATION', 'Fix the highlighted fields.', v.errors);
-  if (termSlugTaken(kind, v.data.slug, id)) return fail('CONFLICT', 'This permalink is already used.', SLUG_TAKEN);
-  Object.assign(existing, v.data);
-  return ok(existing);
+export async function updateTerm(
+  kind: TermKind,
+  id: number,
+  input: unknown,
+): Promise<Result<Term>> {
+  const parsed = termInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail('VALIDATION', 'Fix the highlighted fields.', issuesToErrors(parsed.error));
+  }
+  return blogRequest<Term>(`/terms/${encodeURIComponent(kind)}/${encodeURIComponent(String(id))}`, {
+    method: 'PATCH',
+    body: parsed.data,
+  });
 }
 
 export async function deleteTerm(kind: TermKind, id: number): Promise<Result<{ id: number }>> {
-  await wait();
-  const existing = db.terms[kind].find((t) => t.id === id);
-  if (!existing) return fail('NOT_FOUND', 'This item no longer exists.');
-  const used = countPosts(kind, id);
-  if (used > 0) return fail('CONFLICT', `"${existing.name}" is used by ${used} post(s). Remove it from those posts first.`);
-  db.terms[kind] = db.terms[kind].filter((t) => t.id !== id);
-  return ok({ id });
+  return blogRequest<{ id: number }>(
+    `/terms/${encodeURIComponent(kind)}/${encodeURIComponent(String(id))}`,
+    { method: 'DELETE' },
+  );
 }
 
-/**
- * Mock upload. The real endpoint should store the file (S3, Cloudinary or your
- * own disk), then return its public https URL.
- *
- * SERVER: authenticate, re-check type, size and magic bytes, re-encode the
- * image, and generate the file name yourself. Never use the client's name.
- */
 export async function uploadImage(file: File): Promise<Result<{ url: string }>> {
-  await wait();
   const check = await validateImageFile(file);
   if (!check.ok) return fail('VALIDATION', check.error);
-  const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
-  return ok({ url: `https://cdn.example.com/uploads/${newId()}.${ext}` });
+
+  const formData = new FormData();
+  formData.append('image', file);
+  const res = await blogRequest<{ url: string }>('/upload-image', {
+    method: 'POST',
+    formData,
+  });
+  if (!res.ok) return res;
+  return ok({ url: res.data.url });
 }

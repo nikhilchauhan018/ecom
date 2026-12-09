@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
-import { uploadImage } from '../services/blogService';
+import { resolveBlogImageUrl, uploadImage } from '../services/blogService';
 import { isHttpsUrl, IMAGE_ACCEPT, validateImageFile } from '../utils';
 import { TextField } from './ui';
 
@@ -37,7 +37,7 @@ export function ImageUploader({ value, error, onChange }: Props) {
 
   const url = value.trim();
   const hasImage = url !== '' && isHttpsUrl(url);
-  const src = local && local.url === url ? local.preview : url;
+  const src = local && local.url === url ? local.preview : resolveBlogImageUrl(url);
   const previewBroken = brokenSrc === src;
 
   async function handleFile(file: File | undefined) {
