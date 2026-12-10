@@ -14,6 +14,7 @@ import {
 import { safeAssetSrc } from '../../../admin/features/appearance/appearanceUtils';
 import { useSettings } from '../../hooks/useSettings';
 import { formatMoney } from '../../utils/formatMoney';
+import { submitContactInquiry } from '../../../admin/services/api/contacts';
 
 const SAFE_MAILTO_EMAIL = /^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]{2,}$/;
 
@@ -37,21 +38,45 @@ function ContactFormBlock({ successMessage }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
-  const [sent, setSent] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [confirmation, setConfirmation] = useState(null);
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-    if (!name.trim() || !email.trim() || !message.trim()) return;
-    setSent(true);
-    setName('');
-    setEmail('');
-    setMessage('');
+    if (submitting) return;
+    if (!name.trim() || !email.trim() || !message.trim()) {
+      setError('Please complete your name, email, and message.');
+      return;
+    }
+    setSubmitting(true);
+    setError('');
+    try {
+      const result = await submitContactInquiry({
+        name,
+        email,
+        topic: 'general',
+        subject: `Page inquiry from ${name.trim()}`,
+        message,
+      });
+      setConfirmation(result);
+      setName('');
+      setEmail('');
+      setMessage('');
+    } catch (err) {
+      setError(err?.message || 'Unable to send your message right now.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  if (sent) {
+  if (confirmation) {
     return (
-      <div className="tw-rounded-2xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-card)] tw-p-5 tw-text-sm tw-text-ink">
-        {successMessage}
+      <div
+        role="status"
+        className="tw-rounded-2xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-card)] tw-p-5 tw-text-sm tw-text-ink"
+      >
+        {successMessage || confirmation.autoReply || 'Thank you! Your message has been received.'}
       </div>
     );
   }
@@ -65,34 +90,52 @@ function ContactFormBlock({ successMessage }) {
         <input
           type="text"
           required
+          maxLength={100}
           placeholder="Your name"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value);
+            if (error) setError('');
+          }}
           className="tw-h-11 tw-rounded-xl tw-border tw-border-[var(--c-line)] tw-bg-white tw-px-3.5 tw-text-sm tw-text-ink"
         />
         <input
           type="email"
           required
+          maxLength={140}
           placeholder="Your email"
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (error) setError('');
+          }}
           className="tw-h-11 tw-rounded-xl tw-border tw-border-[var(--c-line)] tw-bg-white tw-px-3.5 tw-text-sm tw-text-ink"
         />
       </div>
       <textarea
         rows={4}
         required
+        maxLength={2000}
         placeholder="How can we help?"
         value={message}
-        onChange={(e) => setMessage(e.target.value)}
+        onChange={(e) => {
+          setMessage(e.target.value);
+          if (error) setError('');
+        }}
         className="tw-rounded-xl tw-border tw-border-[var(--c-line)] tw-bg-white tw-p-3.5 tw-text-sm tw-text-ink"
       />
+      {error && (
+        <p role="alert" className="tw-m-0 tw-text-xs tw-font-medium tw-text-[var(--c-danger)]">
+          {error}
+        </p>
+      )}
       <div>
         <button
           type="submit"
-          className="tw-inline-flex tw-h-10 tw-items-center tw-justify-center tw-rounded-xl tw-border-0 tw-bg-[var(--c-brand)] tw-px-5 tw-text-sm tw-font-medium tw-text-white"
+          disabled={submitting}
+          className="tw-inline-flex tw-h-10 tw-items-center tw-justify-center tw-rounded-xl tw-border-0 tw-bg-[var(--c-brand)] tw-px-5 tw-text-sm tw-font-medium tw-text-white disabled:tw-opacity-50"
         >
-          Send message
+          {submitting ? 'Sending…' : 'Send message'}
         </button>
       </div>
     </form>

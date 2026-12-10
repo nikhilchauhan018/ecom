@@ -16,4 +16,6 @@ urlpatterns = [
     path("api/payments/", include("apps.payments.public_urls")),
     path("api/admin/ads/", include("apps.ads.urls")),
     path("api/ads/", include("apps.ads.public_urls")),
+    path("api/admin/contacts/", include("apps.contact.urls")),
+    path("api/contact/", include("apps.contact.public_urls")),
 ]

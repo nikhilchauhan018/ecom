@@ -1,51 +1,82 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AccountShell } from '../account/components/AccountShell';
 import { Icon } from '../../components/ui/Icon';
 import { CONTENT_PAGES } from '../../data/content';
 import { useSettings } from '../../hooks/useSettings';
 import { ROUTES } from '../../config/constants';
 import { buildWhatsAppUrl } from '../../utils/account';
-import { submitContactInquiry } from '../../../admin/services/api/contacts';
+import {
+  getPublicContactSettings,
+  submitContactInquiry,
+} from '../../../admin/services/api/contacts';
+
+const SAFE_MAILTO_EMAIL = /^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]{2,}$/;
 
 const INITIAL_CONTACT_FORM = {
   name: '',
   email: '',
   phone: '',
-  topic: 'order',
+  topic: 'order_issue',
   orderNumber: '',
   subject: '',
   message: '',
 };
 
-function ContactCards({ settings }) {
-  const phone = settings.supportPhone;
+function ContactCards({ settings, contactSettings }) {
+  const phone = contactSettings?.phone || settings.supportPhone || '';
+  const whatsappNumber = contactSettings?.whatsapp || phone;
+  const rawEmail = String(contactSettings?.supportEmail || '').trim();
+  const safeEmail = SAFE_MAILTO_EMAIL.test(rawEmail) ? rawEmail : '';
   const telHref = phone ? `tel:${phone.replace(/[^\d+]/g, '')}` : null;
-  const whatsappHref = buildWhatsAppUrl(phone);
+  const whatsappHref = buildWhatsAppUrl(whatsappNumber);
 
   const cards = [
     telHref && { id: 'call', icon: 'phone', label: phone, href: telHref, external: false },
     whatsappHref && { id: 'wa', icon: 'message-circle', label: 'WhatsApp', href: whatsappHref, external: true },
+    safeEmail && { id: 'email', icon: 'mail', label: safeEmail, href: `mailto:${safeEmail}`, external: false },
   ].filter(Boolean);
 
-  if (cards.length === 0) return null;
+  const hasMeta = Boolean(contactSettings?.businessHours || contactSettings?.address);
+
+  if (cards.length === 0 && !hasMeta) return null;
 
   return (
-    <ul className="tw-m-0 tw-grid tw-list-none tw-gap-3 tw-p-0 sm:tw-grid-cols-2">
-      {cards.map((card) => (
-        <li key={card.id}>
-          <a
-            href={card.href}
-            {...(card.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-            className="tw-flex tw-items-center tw-gap-3 tw-rounded-2xl tw-border tw-border-[var(--c-line)] tw-p-4 tw-text-ink hover:tw-bg-[var(--c-card)] tw-no-underline"
-          >
-            <span className="tw-flex tw-h-9 tw-w-9 tw-items-center tw-justify-center tw-rounded-xl tw-bg-[var(--c-success-tint)] tw-text-[var(--c-success)]">
-              <Icon name={card.icon} size={18} />
-            </span>
-            <span className="tw-text-[15px] tw-font-medium">{card.label}</span>
-          </a>
-        </li>
-      ))}
-    </ul>
+    <div className="tw-space-y-3">
+      {cards.length > 0 && (
+        <ul className="tw-m-0 tw-grid tw-list-none tw-gap-3 tw-p-0 sm:tw-grid-cols-2">
+          {cards.map((card) => (
+            <li key={card.id}>
+              <a
+                href={card.href}
+                {...(card.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                className="tw-flex tw-items-center tw-gap-3 tw-rounded-2xl tw-border tw-border-[var(--c-line)] tw-p-4 tw-text-ink hover:tw-bg-[var(--c-card)] tw-no-underline"
+              >
+                <span className="tw-flex tw-h-9 tw-w-9 tw-shrink-0 tw-items-center tw-justify-center tw-rounded-xl tw-bg-[var(--c-success-tint)] tw-text-[var(--c-success)]">
+                  <Icon name={card.icon} size={18} />
+                </span>
+                <span className="tw-truncate tw-text-[15px] tw-font-medium">{card.label}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {hasMeta && (
+        <div className="tw-rounded-2xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-card)] tw-p-4 tw-text-xs tw-text-[var(--c-muted)] tw-space-y-1">
+          {contactSettings.businessHours && (
+            <p className="tw-m-0">
+              <strong className="tw-text-[var(--c-ink)]">Support hours:</strong> {contactSettings.businessHours}
+              {contactSettings.responseSla ? ` · Typical reply: ${contactSettings.responseSla}` : ''}
+            </p>
+          )}
+          {contactSettings.address && (
+            <p className="tw-m-0">
+              <strong className="tw-text-[var(--c-ink)]">Store &amp; return address:</strong> {contactSettings.address}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -83,7 +114,7 @@ function ContactInquiryForm() {
         className="tw-rounded-2xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-card)] tw-p-5 sm:tw-p-6"
       >
         <p className="tw-m-0 tw-text-xs tw-font-semibold tw-uppercase tw-tracking-[0.12em] tw-text-[#176335]">
-          Message Sent
+          Message Sent{confirmation.contact?.id ? ` · ${confirmation.contact.id}` : ''}
         </p>
         <h2 className="tw-mt-1 tw-mb-2 tw-text-lg tw-font-semibold tw-text-[var(--c-ink)]">
           Thanks for reaching out
@@ -144,21 +175,34 @@ function ContactInquiryForm() {
         </label>
 
         <label className="tw-flex tw-flex-col tw-gap-1">
+          <span className="tw-text-xs tw-font-medium tw-text-[var(--c-ink)]">Phone (optional)</span>
+          <input
+            type="tel"
+            maxLength={32}
+            value={form.phone}
+            onChange={(e) => updateField('phone', e.target.value)}
+            placeholder="+91 98765 43210"
+            className="tw-h-11 tw-rounded-xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-page)] tw-px-3 tw-text-sm tw-text-[var(--c-ink)]"
+          />
+        </label>
+
+        <label className="tw-flex tw-flex-col tw-gap-1">
           <span className="tw-text-xs tw-font-medium tw-text-[var(--c-ink)]">Topic</span>
           <select
             value={form.topic}
             onChange={(e) => updateField('topic', e.target.value)}
             className="tw-h-11 tw-rounded-xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-page)] tw-px-3 tw-text-sm tw-text-[var(--c-ink)]"
           >
-            <option value="order">Order status &amp; delivery</option>
-            <option value="return">Returns &amp; exchanges</option>
-            <option value="product">Sizing &amp; product details</option>
-            <option value="shipping">Shipping &amp; PIN availability</option>
-            <option value="general">General inquiry</option>
+            <option value="order_issue">Order &amp; Delivery</option>
+            <option value="return_refund">Return &amp; Refund</option>
+            <option value="product_query">Product &amp; Sizing</option>
+            <option value="payment_billing">Payment &amp; Billing</option>
+            <option value="bulk_wholesale">Bulk / Wholesale</option>
+            <option value="general">General Inquiry</option>
           </select>
         </label>
 
-        <label className="tw-flex tw-flex-col tw-gap-1">
+        <label className="tw-flex tw-flex-col tw-gap-1 sm:tw-col-span-2">
           <span className="tw-text-xs tw-font-medium tw-text-[var(--c-ink)]">Order ID (optional)</span>
           <input
             type="text"
@@ -223,8 +267,22 @@ function ContactInquiryForm() {
  */
 export function ContentPage({ pageId }) {
   const settings = useSettings();
+  const [contactSettings, setContactSettings] = useState(null);
   const page = CONTENT_PAGES[pageId];
   const fill = (text) => text.replaceAll('{store}', settings.storeName);
+
+  useEffect(() => {
+    if (pageId !== 'contact') return undefined;
+    let active = true;
+    getPublicContactSettings()
+      .then((data) => {
+        if (active && data) setContactSettings(data);
+      })
+      .catch(() => {
+        // Fallback to store defaults if contact settings are not configured yet
+      });
+    return () => { active = false; };
+  }, [pageId]);
 
   if (!page) return null;
 
@@ -234,7 +292,7 @@ export function ContentPage({ pageId }) {
 
       {pageId === 'contact' && (
         <>
-          <ContactCards settings={settings} />
+          <ContactCards settings={settings} contactSettings={contactSettings} />
           <ContactInquiryForm />
         </>
       )}

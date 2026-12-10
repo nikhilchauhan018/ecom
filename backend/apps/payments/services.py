@@ -290,9 +290,20 @@ def serialize_payment_method(method: PaymentMethod) -> dict:
 def serialize_public_payment_method(method: PaymentMethod) -> dict:
     """Serialize an enabled PaymentMethod for public storefront checkout (strictly non-secret)."""
     pub = method.public_config if isinstance(method.public_config, dict) else {}
+    sec = method.secret_config if isinstance(method.secret_config, dict) else {}
     checkout_config = {
         k: v for k, v in pub.items() if k in STOREFRONT_SAFE_CONFIG_KEYS and not _is_secret_key(k)
     }
+
+    if method.code == "razorpay":
+        credentials_ready = bool(str(pub.get("key") or "").strip() and sec.get("secret"))
+    elif method.code == "stripe":
+        credentials_ready = bool(sec.get("secretKey"))
+    elif method.code == "paypal":
+        credentials_ready = bool(str(pub.get("clientId") or "").strip() and sec.get("clientSecret"))
+    else:
+        credentials_ready = True
+
     return {
         "id": str(method.id),
         "code": method.code,
@@ -312,6 +323,7 @@ def serialize_public_payment_method(method: PaymentMethod) -> dict:
         else ["INR"],
         "displayOrder": method.display_order,
         "instructions": method.instructions,
+        "credentialsReady": credentials_ready,
         "config": checkout_config,
     }
 

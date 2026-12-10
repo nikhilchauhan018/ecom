@@ -213,9 +213,15 @@ export default function ContactDetailPage() {
                 From <strong className="tw-text-ink">{contact.name}</strong> ({contact.email})
               </span>
               {contact.orderNumber && (
-                <Link to={`/ecommerce/orders/${contact.orderId}`} className="link-brand tw-font-mono tw-font-semibold">
-                  Linked order: {contact.orderNumber}
-                </Link>
+                contact.orderId ? (
+                  <Link to={`/ecommerce/orders/${contact.orderId}`} className="link-brand tw-font-mono tw-font-semibold">
+                    Linked order: {contact.orderNumber}
+                  </Link>
+                ) : (
+                  <span className="tw-font-mono tw-font-semibold tw-text-ink">
+                    Order ref: {contact.orderNumber}
+                  </span>
+                )
               )}
             </div>
             <p className="tw-mt-4 tw-whitespace-pre-line tw-text-sm tw-leading-relaxed tw-text-ink">
@@ -298,9 +304,15 @@ export default function ContactDetailPage() {
               {contact.phone && <div className="tw-text-muted">{contact.phone}</div>}
               {contact.orderNumber && (
                 <div className="tw-pt-2">
-                  <Link to={`/ecommerce/orders/${contact.orderId}`} className="link-brand tw-text-xs tw-font-medium">
-                    View order {contact.orderNumber} →
-                  </Link>
+                  {contact.orderId ? (
+                    <Link to={`/ecommerce/orders/${contact.orderId}`} className="link-brand tw-text-xs tw-font-medium">
+                      View order {contact.orderNumber} →
+                    </Link>
+                  ) : (
+                    <span className="tw-font-mono tw-text-xs tw-text-muted">
+                      Order ref: {contact.orderNumber}
+                    </span>
+                  )}
                 </div>
               )}
             </div>
