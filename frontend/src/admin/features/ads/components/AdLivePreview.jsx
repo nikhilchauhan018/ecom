@@ -1,11 +1,14 @@
 import { useState } from 'react';
+import { resolveAdImageUrl } from '../../../services/api/ads';
 import { getPlacementMeta } from '../adUtils';
 
 export default function AdLivePreview({ ad }) {
   const [viewport, setViewport] = useState('desktop');
   const placement = getPlacementMeta(ad.placement);
   const isHero = ad.placement === 'home_hero';
-  const activeImage = viewport === 'mobile' && ad.mobileImageUrl ? ad.mobileImageUrl : ad.imageUrl;
+  const activeImage = resolveAdImageUrl(
+    viewport === 'mobile' && ad.mobileImageUrl ? ad.mobileImageUrl : ad.imageUrl,
+  );
   const backdrop = ad.backdropColor || placement.defaultColor;
 
   return (

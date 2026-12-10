@@ -4,6 +4,7 @@ import {
   listPublishedAdsByPlacement,
   recordAdClick,
   recordAdImpression,
+  resolveAdImageUrl,
 } from '../../../admin/services/api/ads';
 import { safeAppearanceUrl, safeAssetSrc } from '../../../admin/features/appearance/appearanceUtils';
 
@@ -43,7 +44,7 @@ export function AdBannerSlot({ placement, className = '' }) {
   const ad = adState.placement === placement ? adState.ad : null;
   if (!ad) return null;
 
-  const imgSrc = safeAssetSrc(ad.imageUrl || ad.mobileImageUrl);
+  const imgSrc = safeAssetSrc(resolveAdImageUrl(ad.imageUrl || ad.mobileImageUrl));
   const href = safeAppearanceUrl(ad.ctaUrl, '/shop');
   const backdrop = /^#[0-9a-f]{3,8}$/i.test(String(ad.backdropColor || '').trim())
     ? ad.backdropColor
