@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "apps.pages",
     "apps.blog",
     "apps.payments",
+    "apps.ads",
 ]
 
 MIDDLEWARE = [

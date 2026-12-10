@@ -5,7 +5,13 @@ import Breadcrumb from '../../components/ui/Breadcrumb';
 import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
 import Icon from '../../components/ui/Icon';
-import { createAd, getAd, updateAd } from '../../services/api/ads';
+import {
+  createAd,
+  getAd,
+  resolveAdImageUrl,
+  updateAd,
+  uploadAdImage,
+} from '../../services/api/ads';
 import {
   AD_PLACEMENTS,
   AD_STATUS_LABELS,
@@ -46,27 +52,36 @@ function CreativePicker({ label, hint, value, onChange, onSelectAsset }) {
   const [showMedia, setShowMedia] = useState(false);
 
   const [uploadError, setUploadError] = useState('');
-  const safePreview = safeAssetSrc(value);
+  const [uploading, setUploading] = useState(false);
+  const safePreview = safeAssetSrc(resolveAdImageUrl(value));
 
-  const handleFile = (event) => {
+  const handleFile = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
     setUploadError('');
     const lowerName = String(file.name || '').toLowerCase();
     const lowerType = String(file.type || '').toLowerCase();
-    if (!lowerType.startsWith('image/') || lowerType.includes('svg') || lowerName.endsWith('.svg')) {
-      setUploadError('Upload a PNG, JPG, WebP, or AVIF image (SVG is blocked for security).');
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+    if (!allowedTypes.includes(lowerType) || lowerName.endsWith('.svg')) {
+      setUploadError('Upload a PNG, JPG, or WebP image (SVG is blocked for security).');
+      event.target.value = '';
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
       setUploadError('Image exceeds the 5 MB upload limit.');
+      event.target.value = '';
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') onChange(reader.result);
-    };
-    reader.readAsDataURL(file);
+    setUploading(true);
+    try {
+      const uploadedUrl = await uploadAdImage(file);
+      onChange(uploadedUrl);
+    } catch (err) {
+      setUploadError(err.message || 'Unable to upload banner image.');
+    } finally {
+      setUploading(false);
+      event.target.value = '';
+    }
   };
 
   return (
@@ -83,22 +98,24 @@ function CreativePicker({ label, hint, value, onChange, onSelectAsset }) {
           )}
         </div>
         <div className="tw-flex tw-flex-col tw-gap-1 tw-text-sm">
-          <input ref={fileRef} type="file" accept="image/*" className="visually-hidden" onChange={handleFile} />
+          <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="visually-hidden" onChange={handleFile} />
           <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2">
             <button
               type="button"
+              disabled={uploading}
               onClick={() => setShowMedia(true)}
-              className="link-brand tw-w-fit tw-border-0 tw-bg-transparent tw-p-0 tw-text-left tw-font-medium hover:tw-underline"
+              className="link-brand tw-w-fit tw-border-0 tw-bg-transparent tw-p-0 tw-text-left tw-font-medium hover:tw-underline disabled:tw-opacity-50"
             >
               Media Library
             </button>
             <span className="tw-text-xs tw-text-muted">·</span>
             <button
               type="button"
+              disabled={uploading}
               onClick={() => fileRef.current?.click()}
-              className="link-brand tw-w-fit tw-border-0 tw-bg-transparent tw-p-0 tw-text-left tw-text-xs tw-font-medium hover:tw-underline"
+              className="link-brand tw-w-fit tw-border-0 tw-bg-transparent tw-p-0 tw-text-left tw-text-xs tw-font-medium hover:tw-underline disabled:tw-opacity-50"
             >
-              Upload file
+              {uploading ? 'Uploading...' : 'Upload file'}
             </button>
           </div>
           <div className="tw-flex tw-items-center tw-gap-1.5 tw-text-xs tw-text-muted">

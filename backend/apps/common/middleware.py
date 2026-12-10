@@ -24,6 +24,7 @@ class RequestShieldMiddleware:
             is_media_upload = clean_path in (
                 "/api/admin/pages/upload-image",
                 "/api/admin/blog/upload-image",
+                "/api/admin/ads/upload-image",
             )
             is_auth_path = path.startswith("/api/admin/auth/") and not is_avatar_upload
             if is_auth_path:

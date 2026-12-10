@@ -3,6 +3,7 @@ import Icon from '../../../components/ui/Icon';
 import Pill from '../../../components/ui/Pill';
 import SortButton from '../../../components/ui/SortButton';
 import { getStoreSettings } from '../../../config/settings';
+import { resolveAdImageUrl } from '../../../services/api/ads';
 import {
   adStatusLabel,
   adStatusTone,
@@ -81,7 +82,7 @@ export default function AdsTable({
                       style={{ backgroundColor: ad.backdropColor || slot.defaultColor }}
                     >
                       {ad.imageUrl ? (
-                        <img src={ad.imageUrl} alt={ad.imageAlt || ad.name} className="tw-h-full tw-w-full tw-object-cover" />
+                        <img src={resolveAdImageUrl(ad.imageUrl)} alt={ad.imageAlt || ad.name} className="tw-h-full tw-w-full tw-object-cover" />
                       ) : (
                         <Icon name="megaphone" size={16} className="tw-text-[#17181a]/70" />
                       )}

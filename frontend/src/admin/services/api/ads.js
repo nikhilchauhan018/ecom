@@ -1,26 +1,24 @@
-import { adsMock } from '../../data/ads.mock';
-import {
-  AD_PLACEMENTS,
-  AD_STATUS_LABELS,
-  calculateCtr,
-  normalizeAdKey,
-  summarizeAds,
-  validateAdForm,
-} from '../../features/ads/adUtils';
+import { adminAuthStore } from './adminAuth';
+import { buildQueryString, ecommerceRequest } from './ecommerceClient';
 
-const delay = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 120));
+const API_ORIGIN =
+  typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL
+    ? String(import.meta.env.VITE_API_URL).replace(/\/$/, '')
+    : '';
 
-const cloneAd = (item) => ({ ...item });
+const ADMIN_ADS_PREFIX = '/api/admin/ads';
+const PUBLIC_ADS_PREFIX = '/api/ads';
 
-function sortValue(item, field) {
-  if (field === 'name') return item.name.toLowerCase();
-  if (field === 'placement') return item.placement;
-  if (field === 'priority') return Number(item.priority) || 0;
-  if (field === 'impressions') return Number(item.impressions) || 0;
-  if (field === 'clicks') return Number(item.clicks) || 0;
-  if (field === 'ctr') return calculateCtr(item.clicks, item.impressions);
-  if (field === 'status') return item.status;
-  return item.updatedAt;
+const adsRequest = (path, options = {}) =>
+  ecommerceRequest(path, { ...options, prefix: ADMIN_ADS_PREFIX });
+
+export function resolveAdImageUrl(rawUrl) {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/api/ads/media/') && API_ORIGIN) {
+    return `${API_ORIGIN}${trimmed}`;
+  }
+  return trimmed;
 }
 
 export async function listAds({
@@ -32,201 +30,143 @@ export async function listAds({
   sort = 'updatedAt',
   order = 'desc',
 } = {}) {
-  const query = String(search).trim().toLowerCase();
-
-  const filtered = adsMock.filter((item) => {
-    const searchable = `${item.name} ${item.key} ${item.title} ${item.eyebrow} ${item.ctaUrl}`.toLowerCase();
-    return (
-      (!query || searchable.includes(query))
-      && (!placement || item.placement === placement)
-      && (!status || item.status === status)
-    );
+  const qs = buildQueryString({
+    page,
+    pageSize,
+    search,
+    placement,
+    status,
+    sort,
+    order,
   });
-
-  const sorted = [...filtered].sort((left, right) => {
-    const a = sortValue(left, sort);
-    const b = sortValue(right, sort);
-    const cmp = a < b ? -1 : a > b ? 1 : 0;
-    return order === 'asc' ? cmp : -cmp;
-  });
-
-  const safeSize = Math.max(1, Number(pageSize) || 10);
-  const total = sorted.length;
-  const totalPages = Math.max(1, Math.ceil(total / safeSize));
-  const safePage = Math.min(Math.max(1, Number(page) || 1), totalPages);
-  const start = (safePage - 1) * safeSize;
-  const data = sorted.slice(start, start + safeSize).map(cloneAd);
-
-  const placementCounts = AD_PLACEMENTS.reduce((acc, slot) => {
-    acc[slot.code] = adsMock.filter((ad) => ad.placement === slot.code && ad.status === 'published').length;
-    return acc;
-  }, {});
-
-  return delay({
-    data,
-    meta: { page: safePage, pageSize: safeSize, total, totalPages },
-    summary: summarizeAds(filtered),
-    placementCounts,
-  });
+  return adsRequest(`/${qs}`);
 }
 
 export async function getAd(id) {
-  const found = adsMock.find((item) => item.id === String(id));
-  return delay(found ? cloneAd(found) : null);
+  return adsRequest(`/${encodeURIComponent(String(id))}`, {
+    allowNotFoundNull: true,
+  });
 }
 
 export async function createAd(payload) {
-  const error = validateAdForm(payload);
-  if (error) throw new Error(error);
-
-  const key = normalizeAdKey(payload.key || payload.name);
-  if (adsMock.some((item) => item.key === key)) {
-    throw new Error(`An ad with key "${key}" already exists.`);
-  }
-
-  const now = new Date().toISOString();
-  const nextAd = {
-    id: `ad-${Date.now().toString().slice(-5)}`,
-    key,
-    name: String(payload.name).trim(),
-    placement: payload.placement,
-    eyebrow: String(payload.eyebrow || '').trim(),
-    title: String(payload.title || '').trim(),
-    subtitle: String(payload.subtitle || '').trim(),
-    ctaLabel: String(payload.ctaLabel || '').trim(),
-    ctaUrl: String(payload.ctaUrl || '/shop').trim(),
-    openInNewTab: Boolean(payload.openInNewTab),
-    imageUrl: String(payload.imageUrl || '').trim(),
-    mobileImageUrl: String(payload.mobileImageUrl || '').trim(),
-    imageAlt: String(payload.imageAlt || payload.name).trim(),
-    backdropColor: String(payload.backdropColor || '#cbd5cf').trim(),
-    status: AD_STATUS_LABELS[payload.status] ? payload.status : 'draft',
-    priority: Math.max(1, Number(payload.priority) || 1),
-    startsAt: String(payload.startsAt || '').trim(),
-    endsAt: String(payload.endsAt || '').trim(),
-    impressions: 0,
-    clicks: 0,
-    updatedAt: now,
-  };
-
-  adsMock.unshift(nextAd);
-  return delay(cloneAd(nextAd));
+  return adsRequest('/', {
+    method: 'POST',
+    body: payload,
+  });
 }
 
 export async function updateAd(id, payload) {
-  const target = adsMock.find((item) => item.id === String(id));
-  if (!target) throw new Error('Ad not found.');
-
-  const merged = { ...target, ...payload };
-  const error = validateAdForm(merged);
-  if (error) throw new Error(error);
-
-  const key = normalizeAdKey(payload.key ?? target.key);
-  if (adsMock.some((item) => item.id !== target.id && item.key === key)) {
-    throw new Error(`An ad with key "${key}" already exists.`);
-  }
-
-  target.key = key;
-  target.name = String(merged.name).trim();
-  target.placement = merged.placement;
-  target.eyebrow = String(merged.eyebrow || '').trim();
-  target.title = String(merged.title || '').trim();
-  target.subtitle = String(merged.subtitle || '').trim();
-  target.ctaLabel = String(merged.ctaLabel || '').trim();
-  target.ctaUrl = String(merged.ctaUrl || '/shop').trim();
-  target.openInNewTab = Boolean(merged.openInNewTab);
-  target.imageUrl = String(merged.imageUrl || '').trim();
-  target.mobileImageUrl = String(merged.mobileImageUrl || '').trim();
-  target.imageAlt = String(merged.imageAlt || merged.name).trim();
-  target.backdropColor = String(merged.backdropColor || '#cbd5cf').trim();
-  target.status = AD_STATUS_LABELS[merged.status] ? merged.status : target.status;
-  target.priority = Math.max(1, Number(merged.priority) || 1);
-  target.startsAt = String(merged.startsAt || '').trim();
-  target.endsAt = String(merged.endsAt || '').trim();
-  target.updatedAt = new Date().toISOString();
-
-  return delay(cloneAd(target));
+  return adsRequest(`/${encodeURIComponent(String(id))}`, {
+    method: 'PATCH',
+    body: payload,
+  });
 }
 
 export async function toggleAdStatus(id) {
-  const target = adsMock.find((item) => item.id === String(id));
-  if (!target) throw new Error('Ad not found.');
-  target.status = target.status === 'published' ? 'draft' : 'published';
-  target.updatedAt = new Date().toISOString();
-  return delay(cloneAd(target));
+  return adsRequest(`/${encodeURIComponent(String(id))}/toggle`, {
+    method: 'POST',
+  });
 }
 
 export async function duplicateAd(id) {
-  const source = adsMock.find((item) => item.id === String(id));
-  if (!source) throw new Error('Ad not found.');
-  const suffix = Date.now().toString().slice(-4);
-  const copy = {
-    ...source,
-    id: `ad-${suffix}`,
-    key: `${source.key}-COPY-${suffix}`,
-    name: `${source.name} (Copy)`,
-    status: 'draft',
-    impressions: 0,
-    clicks: 0,
-    updatedAt: new Date().toISOString(),
-  };
-  adsMock.unshift(copy);
-  return delay(cloneAd(copy));
+  return adsRequest(`/${encodeURIComponent(String(id))}/duplicate`, {
+    method: 'POST',
+  });
 }
 
 export async function deleteAd(id) {
-  const index = adsMock.findIndex((item) => item.id === String(id));
-  if (index < 0) return delay({ deleted: false });
-  adsMock.splice(index, 1);
-  return delay({ deleted: true });
+  return adsRequest(`/${encodeURIComponent(String(id))}`, {
+    method: 'DELETE',
+  });
 }
 
 export async function bulkUpdateAdStatus(ids, status) {
-  if (!AD_STATUS_LABELS[status]) throw new Error('Invalid ad status.');
-  const now = new Date().toISOString();
-  const updated = [];
-  ids.forEach((id) => {
-    const target = adsMock.find((item) => item.id === String(id));
-    if (!target) return;
-    target.status = status;
-    target.updatedAt = now;
-    updated.push(target.id);
+  return adsRequest('/bulk-status', {
+    method: 'POST',
+    body: { ids, status },
   });
-  return delay({ updated });
 }
 
 export async function bulkDeleteAds(ids) {
-  const idSet = new Set(ids.map(String));
-  const deleted = [];
-  for (let i = adsMock.length - 1; i >= 0; i -= 1) {
-    if (idSet.has(adsMock[i].id)) {
-      deleted.push(adsMock[i].id);
-      adsMock.splice(i, 1);
+  return adsRequest('/bulk-delete', {
+    method: 'POST',
+    body: { ids },
+  });
+}
+
+export async function uploadAdImage(file) {
+  const token = adminAuthStore.getToken();
+  if (!token) {
+    const err = new Error('Admin session required.');
+    err.status = 401;
+    throw err;
+  }
+
+  const formData = new FormData();
+  formData.append('image', file);
+
+  let response;
+  try {
+    response = await fetch(`${API_ORIGIN}${ADMIN_ADS_PREFIX}/upload-image`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    });
+  } catch {
+    throw new Error('Unable to reach the store API server. Please try again.');
+  }
+
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  const isJson = contentType.includes('application/json');
+  let data = {};
+  if (isJson) {
+    try {
+      data = await response.json();
+    } catch {
+      data = {};
     }
   }
-  return delay({ deleted });
+
+  if (response.status === 401) {
+    adminAuthStore.clearSession();
+  }
+
+  if (!response.ok || !isJson || !data.url) {
+    throw new Error(data.error || 'Unable to upload banner image.');
+  }
+
+  return data.url;
 }
 
 export async function listPublishedAdsByPlacement(placement) {
-  const slot = String(placement || '').trim();
-  const data = adsMock
-    .filter((item) => item.status === 'published' && (!slot || item.placement === slot))
-    .sort((left, right) => (Number(left.priority) || 1) - (Number(right.priority) || 1))
-    .map(cloneAd);
-  return delay(data);
+  const qs = buildQueryString({ placement: String(placement || '').trim() });
+  const res = await ecommerceRequest(`/placements${qs}`, {
+    auth: false,
+    prefix: PUBLIC_ADS_PREFIX,
+  });
+  return Array.isArray(res?.data) ? res.data : [];
 }
 
 export async function recordAdImpression(id) {
-  const target = adsMock.find((item) => item.id === String(id));
-  if (!target) return null;
-  target.impressions = (Number(target.impressions) || 0) + 1;
-  return cloneAd(target);
+  try {
+    return await ecommerceRequest(`/${encodeURIComponent(String(id))}/impression`, {
+      method: 'POST',
+      auth: false,
+      prefix: PUBLIC_ADS_PREFIX,
+    });
+  } catch {
+    return null;
+  }
 }
 
 export async function recordAdClick(id) {
-  const target = adsMock.find((item) => item.id === String(id));
-  if (!target) return null;
-  target.clicks = (Number(target.clicks) || 0) + 1;
-  return cloneAd(target);
+  try {
+    return await ecommerceRequest(`/${encodeURIComponent(String(id))}/click`, {
+      method: 'POST',
+      auth: false,
+      prefix: PUBLIC_ADS_PREFIX,
+    });
+  } catch {
+    return null;
+  }
 }
-
