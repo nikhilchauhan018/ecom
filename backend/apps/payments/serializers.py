@@ -139,3 +139,50 @@ class TransactionBulkDeleteSerializer(serializers.Serializer):
         min_length=1,
         max_length=MAX_BULK_TRANSACTIONS,
     )
+
+
+class StorefrontCheckoutItemSerializer(serializers.Serializer):
+    productId = serializers.CharField(required=False, allow_blank=True, max_length=80, default="")
+    name = serializers.CharField(min_length=1, max_length=140, trim_whitespace=True)
+    variant = serializers.CharField(required=False, allow_blank=True, max_length=120, default="")
+    sku = serializers.CharField(required=False, allow_blank=True, max_length=80, default="")
+    image = serializers.CharField(required=False, allow_blank=True, max_length=500, default="")
+    qty = serializers.IntegerField(min_value=1, max_value=99, default=1)
+    unitPrice = serializers.FloatField(min_value=0, max_value=10_000_000, required=False)
+    price = serializers.FloatField(min_value=0, max_value=10_000_000, required=False)
+
+
+class StorefrontCheckoutInitiateSerializer(serializers.Serializer):
+    paymentMethodCode = serializers.CharField(min_length=1, max_length=64, trim_whitespace=True)
+    items = StorefrontCheckoutItemSerializer(many=True, min_length=1, max_length=50)
+    customer = serializers.DictField(required=False, default=dict)
+    shippingAddress = serializers.DictField(required=False, default=dict)
+    couponCode = serializers.CharField(required=False, allow_blank=True, max_length=40, default="")
+    shipping = serializers.IntegerField(min_value=0, max_value=100_000, required=False, default=0)
+    currency = serializers.CharField(required=False, allow_blank=True, max_length=8, default="INR")
+    deliveryEstimate = serializers.CharField(
+        required=False, allow_blank=True, max_length=80, default="3-5 business days"
+    )
+    paymentReference = serializers.CharField(
+        required=False, allow_blank=True, max_length=120, default=""
+    )
+    returnOrigin = serializers.CharField(
+        required=False, allow_blank=True, max_length=300, default=""
+    )
+
+
+class RazorpayVerifySerializer(serializers.Serializer):
+    orderId = serializers.CharField(min_length=1, max_length=64, trim_whitespace=True)
+    razorpay_order_id = serializers.CharField(min_length=1, max_length=80, trim_whitespace=True)
+    razorpay_payment_id = serializers.CharField(min_length=1, max_length=80, trim_whitespace=True)
+    razorpay_signature = serializers.CharField(min_length=1, max_length=256, trim_whitespace=True)
+
+
+class StripeVerifySerializer(serializers.Serializer):
+    orderId = serializers.CharField(min_length=1, max_length=64, trim_whitespace=True)
+    sessionId = serializers.CharField(min_length=1, max_length=140, trim_whitespace=True)
+
+
+class PayPalVerifySerializer(serializers.Serializer):
+    orderId = serializers.CharField(min_length=1, max_length=64, trim_whitespace=True)
+    paypalOrderId = serializers.CharField(min_length=1, max_length=64, trim_whitespace=True)

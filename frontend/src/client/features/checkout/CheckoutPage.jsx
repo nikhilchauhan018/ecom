@@ -1,7 +1,13 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { getProductsByIds } from '../../services/catalog.js';
-import { createOrder, listAddresses, saveAddress } from '../../services/account';
+import { listAddresses, saveAddress } from '../../services/account';
+import {
+  fetchCheckoutPaymentMethods,
+  initiateStorefrontCheckout,
+  loadRazorpayScript,
+  verifyRazorpayCheckout,
+} from '../../services/checkoutPayments';
 import { cartStore } from '../../stores/cartStore';
 import { useAuth } from '../../hooks/useAuth';
 import { useSettings } from '../../hooks/useSettings';
@@ -22,44 +28,76 @@ import {
   resolveSelectedId,
 } from './checkoutUtils.js';
 import { addLocalAddress, readLocalAddresses, updateLocalAddress } from './localAddresses.js';
-import { buildClientOrder, saveCheckoutReceipt } from './localOrders.js';
+import { saveCheckoutReceipt } from './localOrders.js';
 import {
   calculateCouponDiscount,
-  recordDiscountUsage,
   validateDiscountCode,
 } from '../../../admin/services/api/discounts';
-import { CART_CONFIG } from '../../data/cart.mock';
 import { useLocationConfig } from '../../hooks/useLocationServiceability';
 import { checkLocationServiceability } from '../../../admin/features/locations/locationUtils';
 import { ComingSoonNoticeCard } from '../locations/DeliveryAvailabilityBox';
+import { formatMoney } from '../../utils/money.js';
 import '../../styles/checkout.css';
 
+function isMethodEligible(method, amount, codDisallowed) {
+  if (!method) return { eligible: false, reason: 'Unavailable' };
+  if (method.code === 'cod' && codDisallowed) {
+    return { eligible: false, reason: 'Cash on Delivery is unavailable for this delivery area.' };
+  }
+  if (method.credentialsReady === false) {
+    return {
+      eligible: false,
+      reason: `${method.name} keys are not configured yet in Admin → Payment Methods.`,
+    };
+  }
+  if (method.minAmount > 0 && amount < method.minAmount) {
+    return { eligible: false, reason: `Minimum order amount is ${method.minAmount}.` };
+  }
+  if (method.maxAmount > 0 && amount > method.maxAmount) {
+    return { eligible: false, reason: `Maximum order amount is ${method.maxAmount}.` };
+  }
+  return { eligible: true, reason: '' };
+}
+
 /**
- * Checkout preview. Address validation and persistence use the existing account flows;
- * an order or payment is never reported as successful without backend support.
+ * Live storefront checkout wired to Admin Payment Methods (COD, UPI, Bank Transfer,
+ * Razorpay, Stripe, PayPal) and PostgreSQL order + transaction persistence.
  */
 export function CheckoutPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const settings = useSettings();
   const { t } = useT();
-  const { isAuthenticated, status: authStatus } = useAuth();
+  const { isAuthenticated, status: authStatus, user } = useAuth();
 
-  const items = useSyncExternalStore(cartStore.subscribe, cartStore.getSnapshot, cartStore.getServerSnapshot);
+  const items = useSyncExternalStore(
+    cartStore.subscribe,
+    cartStore.getSnapshot,
+    cartStore.getServerSnapshot,
+  );
   const appliedCoupon = useSyncExternalStore(
     cartStore.subscribe,
     cartStore.getCouponSnapshot,
     cartStore.getCouponServerSnapshot,
   );
+
   const [couponInput, setCouponInput] = useState('');
   const [couponMessage, setCouponMessage] = useState('');
   const [catalog, setCatalog] = useState({ items: null, products: [], error: false });
   const [catalogRetry, setCatalogRetry] = useState(0);
+
   useEffect(() => {
     let active = true;
     getProductsByIds(items.map((item) => item.id))
-      .then((products) => { if (active) setCatalog({ items, products, error: false }); })
-      .catch(() => { if (active) setCatalog({ items, products: [], error: true }); });
-    return () => { active = false; };
+      .then((products) => {
+        if (active) setCatalog({ items, products, error: false });
+      })
+      .catch(() => {
+        if (active) setCatalog({ items, products: [], error: true });
+      });
+    return () => {
+      active = false;
+    };
   }, [items, catalogRetry]);
 
   const productsReady = catalog.items === items;
@@ -72,20 +110,53 @@ export function CheckoutPage() {
   const payableTotal = Math.max(0, Number((totals.subtotal - couponDiscount).toFixed(2)));
   const hasUnavailableItems = productsReady && lines.length < items.length;
 
+  // Load enabled payment methods live from Django backend (/api/payments/methods)
+  const [methodsState, setMethodsState] = useState({
+    loading: true,
+    methods: [],
+    error: '',
+    retryKey: 0,
+  });
+
+  useEffect(() => {
+    let active = true;
+    fetchCheckoutPaymentMethods()
+      .then((list) => {
+        if (active) {
+          setMethodsState((prev) => ({ ...prev, loading: false, methods: list, error: '' }));
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setMethodsState((prev) => ({
+            ...prev,
+            loading: false,
+            methods: [],
+            error: err?.message || 'Unable to load payment methods from server.',
+          }));
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [methodsState.retryKey]);
+
   const [addresses, setAddresses] = useState([]);
   const [addressStatus, setAddressStatus] = useState('loading');
   const [reloadKey, setReloadKey] = useState(0);
+
   useEffect(() => {
     if (authStatus === 'loading') return undefined;
     const local = readLocalAddresses();
     if (!isAuthenticated) {
-      setAddresses(local);
-      setAddressStatus('ready');
+      Promise.resolve().then(() => {
+        setAddresses(local);
+        setAddressStatus('ready');
+      });
       return undefined;
     }
 
     let active = true;
-    setAddressStatus('loading');
     listAddresses()
       .then((account) => {
         if (active) {
@@ -99,7 +170,9 @@ export function CheckoutPage() {
           setAddressStatus('error');
         }
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [isAuthenticated, authStatus, reloadKey]);
 
   const [selectedId, setSelectedId] = useState(null);
@@ -108,6 +181,7 @@ export function CheckoutPage() {
     () => addresses.find((address) => address.id === activeId) || null,
     [addresses, activeId],
   );
+
   const locationConfig = useLocationConfig();
   const deliveryVerdict = useMemo(
     () =>
@@ -135,18 +209,59 @@ export function CheckoutPage() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [addressDraft, setAddressDraft] = useState(null);
-  const [payment, setPayment] = useState('cash');
-  const [notice, setNotice] = useState(null);
+  const [selectedPaymentCode, setSelectedPaymentCode] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [paymentReference, setPaymentReference] = useState('');
+  const [notice, setNotice] = useState(() =>
+    searchParams.get('payment_cancelled') === '1'
+      ? {
+          tone: 'warning',
+          text: 'Your online payment was cancelled before completion. You can try again or choose another payment method.',
+        }
+      : null,
+  );
   const [submitting, setSubmitting] = useState(false);
-  const effectivePayment = codDisallowed && payment === 'cash' ? 'online' : payment;
 
-  const chooseAddress = (id) => { setSelectedId(id); setNotice(null); };
-  const choosePayment = (method) => { setPayment(method); setNotice(null); };
+  const effectiveEmail = contactEmail || user?.email || '';
+
+  const eligibleMethods = useMemo(
+    () =>
+      methodsState.methods.map((method) => ({
+        method,
+        ...isMethodEligible(method, payableTotal, codDisallowed),
+      })),
+    [methodsState.methods, payableTotal, codDisallowed],
+  );
+
+  const activePaymentMethod = useMemo(() => {
+    const picked = eligibleMethods.find(
+      (entry) => entry.method.code === selectedPaymentCode && entry.eligible,
+    );
+    if (picked) return picked.method;
+    const defaultEligible = eligibleMethods.find(
+      (entry) => entry.method.isDefault && entry.eligible,
+    );
+    if (defaultEligible) return defaultEligible.method;
+    const firstEligible = eligibleMethods.find((entry) => entry.eligible);
+    return firstEligible ? firstEligible.method : null;
+  }, [eligibleMethods, selectedPaymentCode]);
+
+  const chooseAddress = (id) => {
+    setSelectedId(id);
+    setNotice(null);
+  };
+
+  const choosePayment = (code) => {
+    setSelectedPaymentCode(code);
+    setPaymentReference('');
+    setNotice(null);
+  };
 
   const openAddressDialog = (address = null) => {
     setAddressDraft(address);
     setDialogOpen(true);
   };
+
   const closeAddressDialog = () => {
     setDialogOpen(false);
     setAddressDraft(null);
@@ -159,25 +274,38 @@ export function CheckoutPage() {
       try {
         setAddresses(mergeAddresses(await listAddresses(), readLocalAddresses()));
       } catch {
-        setAddresses((current) => (
+        setAddresses((current) =>
           addressDraft
             ? current.map((address) => (address.id === savedAddress.id ? savedAddress : address))
-            : [...current, savedAddress]
-        ));
+            : [...current, savedAddress],
+        );
       }
     } else if (addressDraft) {
       savedAddress = updateLocalAddress(addressDraft.id, values);
-      setAddresses((current) => current.map((address) => (address.id === savedAddress.id ? savedAddress : address)));
+      setAddresses((current) =>
+        current.map((address) => (address.id === savedAddress.id ? savedAddress : address)),
+      );
     } else {
       savedAddress = addLocalAddress(values);
       setAddresses((current) => [
-        ...(savedAddress.isDefault ? current.map((address) => ({ ...address, isDefault: false })) : current),
+        ...(savedAddress.isDefault
+          ? current.map((address) => ({ ...address, isDefault: false }))
+          : current),
         savedAddress,
       ]);
     }
     setSelectedId(savedAddress.id);
     setNotice(null);
     closeAddressDialog();
+  };
+
+  const finishOrderNavigation = (placedOrder) => {
+    saveCheckoutReceipt(placedOrder);
+    cartStore.clear();
+    navigate(`${ROUTES.CHECKOUT_SUCCESS}/${encodeURIComponent(placedOrder.id)}`, {
+      replace: true,
+      state: { order: placedOrder },
+    });
   };
 
   const handleSubmit = async (event) => {
@@ -194,58 +322,119 @@ export function CheckoutPage() {
       });
       return;
     }
+    if (!activePaymentMethod) {
+      setNotice({
+        tone: 'error',
+        text: 'No eligible payment method is configured yet. Enable a payment method in Admin → Payments → Payment Methods.',
+      });
+      return;
+    }
 
     setSubmitting(true);
     setNotice(null);
 
-    const paymentLabel = effectivePayment === 'online' ? t('checkout.online') : t('checkout.cash');
     const deliveryEstimate = deliveryVerdict?.deliveryDays || '3-5 business days';
+    const checkoutPayload = {
+      paymentMethodCode: activePaymentMethod.code,
+      items: lines.map((line) => ({
+        productId: String(line.id || ''),
+        name: String(line.name || 'Product'),
+        variant: String(line.variant || ''),
+        sku: String(line.sku || ''),
+        image: String(line.image?.src || ''),
+        qty: line.quantity,
+        unitPrice: Math.round(Number(line.unitPrice) || 0),
+      })),
+      customer: {
+        name: selectedAddress.fullName || user?.name || 'Customer',
+        email: effectiveEmail.trim(),
+        phone: selectedAddress.phone || '',
+      },
+      shippingAddress: selectedAddress,
+      couponCode: appliedCoupon?.code || '',
+      shipping: 0,
+      currency: settings?.currency || activePaymentMethod.currencies?.[0] || 'INR',
+      deliveryEstimate,
+      paymentReference: paymentReference.trim(),
+      returnOrigin: typeof window !== 'undefined' ? window.location.origin : '',
+    };
 
     try {
-      let placedOrder;
-      if (isAuthenticated) {
-        placedOrder = await createOrder({
-          items: lines.map((line) => ({
-            productId: line.id,
-            name: line.name,
-            variant: line.variant,
-            qty: line.quantity,
-            price: line.unitPrice,
-            color: line.image?.color,
-          })),
-          shippingAddress: selectedAddress,
-          paymentMethod: paymentLabel,
-          shipping: 0,
-          discount: couponDiscount,
-          deliveryEstimate,
-        });
-      } else {
-        placedOrder = buildClientOrder({
-          lines,
-          shippingAddress: selectedAddress,
-          paymentMethod: paymentLabel,
-          subtotal: totals.subtotal,
-          shipping: 0,
-          discount: couponDiscount,
-          total: payableTotal,
-          deliveryEstimate,
-          isGuest: true,
-        });
+      const response = await initiateStorefrontCheckout(checkoutPayload);
+
+      if (response.flow === 'direct') {
+        finishOrderNavigation(response.order);
+        return;
       }
 
-      if (appliedCoupon?.code) {
-        await recordDiscountUsage(appliedCoupon.code);
+      if (response.flow === 'redirect' && response.redirectUrl?.startsWith('https://')) {
+        saveCheckoutReceipt(response.order);
+        window.location.assign(response.redirectUrl);
+        return;
       }
-      saveCheckoutReceipt(placedOrder);
-      cartStore.clear();
-      navigate(`${ROUTES.CHECKOUT_SUCCESS}/${encodeURIComponent(placedOrder.id)}`, {
-        replace: true,
-        state: { order: placedOrder },
-      });
-    } catch {
+
+      if (response.flow === 'razorpay' && response.gateway) {
+        const RazorpayCtor = await loadRazorpayScript();
+        const gw = response.gateway;
+        const rzp = new RazorpayCtor({
+          key: gw.keyId,
+          amount: gw.amount,
+          currency: gw.currency,
+          name: gw.name || 'Store Checkout',
+          description: gw.description || `Order ${response.order.number}`,
+          order_id: gw.razorpayOrderId,
+          prefill: gw.prefill || {},
+          handler: async (rzpResponse) => {
+            try {
+              const verified = await verifyRazorpayCheckout({
+                orderId: response.order.number,
+                razorpay_order_id: rzpResponse.razorpay_order_id,
+                razorpay_payment_id: rzpResponse.razorpay_payment_id,
+                razorpay_signature: rzpResponse.razorpay_signature,
+              });
+              finishOrderNavigation(verified.order);
+            } catch (verifyErr) {
+              setNotice({
+                tone: 'error',
+                text:
+                  verifyErr?.message ||
+                  'Payment verification failed. Please contact support with your order number.',
+              });
+              setSubmitting(false);
+            }
+          },
+          modal: {
+            ondismiss: () => {
+              setNotice({
+                tone: 'warning',
+                text: `Razorpay window closed before payment completed (Order ${response.order.number} is pending). You can try again.`,
+              });
+              setSubmitting(false);
+            },
+          },
+        });
+        rzp.on('payment.failed', (failure) => {
+          setNotice({
+            tone: 'error',
+            text:
+              failure?.error?.description ||
+              'Razorpay payment failed. Please retry or select another payment method.',
+          });
+          setSubmitting(false);
+        });
+        rzp.open();
+        return;
+      }
+
       setNotice({
         tone: 'error',
-        text: 'We could not place your order right now. Please try again.',
+        text: 'Unexpected payment response from server. Please try again.',
+      });
+      setSubmitting(false);
+    } catch (err) {
+      setNotice({
+        tone: 'error',
+        text: err?.message || 'We could not place your order right now. Please try again.',
       });
       setSubmitting(false);
     }
@@ -254,34 +443,46 @@ export function CheckoutPage() {
   const handleApplyCoupon = async () => {
     const code = couponInput.trim().toUpperCase();
     if (!code) return;
-    const result = await validateDiscountCode(code, totals.subtotal);
-    if (result.valid) {
-      cartStore.setCoupon(result.coupon);
-      setCouponMessage(result.message);
-      setCouponInput('');
-      return;
+    try {
+      const result = await validateDiscountCode(code, totals.subtotal);
+      if (result.valid) {
+        cartStore.setCoupon(result.coupon);
+        setCouponMessage(result.message);
+        setCouponInput('');
+        return;
+      }
+      setCouponMessage(result.error || 'Invalid coupon code.');
+    } catch (err) {
+      setCouponMessage(err?.message || 'Unable to validate coupon code right now.');
     }
-    const fallback = CART_CONFIG.coupons.find((item) => item.code === code);
-    if (fallback) {
-      cartStore.setCoupon({
-        code: fallback.code,
-        name: fallback.code,
-        type: 'percentage',
-        value: fallback.percent,
-      });
-      setCouponMessage(`Coupon ${fallback.code} applied (${fallback.percent}% off).`);
-      setCouponInput('');
-      return;
-    }
-    setCouponMessage(result.error || 'Invalid coupon code.');
   };
 
   const updateQuantity = (id, quantity) => {
     if (quantity >= 1) cartStore.updateQuantity(id, quantity);
   };
 
+  const submitButtonLabel = () => {
+    if (checkoutBlocked) return 'Coming Soon to This Location';
+    if (submitting) {
+      return activePaymentMethod?.type === 'online'
+        ? `Opening ${activePaymentMethod.name}…`
+        : 'Placing order…';
+    }
+    if (!activePaymentMethod) return 'Select Payment Method';
+    if (['razorpay', 'stripe', 'paypal'].includes(activePaymentMethod.code)) {
+      return `Pay ${formatMoney(payableTotal, settings)} with ${activePaymentMethod.name}`;
+    }
+    return `${t('checkout.placeOrder')} (${activePaymentMethod.name})`;
+  };
+
   if (!productsReady) {
-    return <div className="sf-checkout-page"><p role="status" className="sf-checkout-hint">{t('common.loading')}</p></div>;
+    return (
+      <div className="sf-checkout-page">
+        <p role="status" className="sf-checkout-hint">
+          {t('common.loading')}
+        </p>
+      </div>
+    );
   }
 
   if (catalog.error) {
@@ -290,7 +491,9 @@ export function CheckoutPage() {
         <h1 className="sf-checkout-title">{t('checkout.title')}</h1>
         <Notice tone="error" className="sf-checkout-notice">
           <span>{t('checkout.productsError')}</span>{' '}
-          <Button variant="outline" size="sm" onClick={() => setCatalogRetry((key) => key + 1)}>{t('common.retry')}</Button>
+          <Button variant="outline" size="sm" onClick={() => setCatalogRetry((key) => key + 1)}>
+            {t('common.retry')}
+          </Button>
         </Notice>
       </div>
     );
@@ -318,17 +521,23 @@ export function CheckoutPage() {
           <p className="sf-checkout-eyebrow">{t('checkout.eyebrow')}</p>
           <h1 className="sf-checkout-title">{t('checkout.title')}</h1>
         </div>
-        <p className="sf-checkout-secure"><span aria-hidden="true">✓</span> {t('checkout.secureNote')}</p>
+        <p className="sf-checkout-secure">
+          <span aria-hidden="true">✓</span> Secure encrypted checkout
+        </p>
       </header>
 
       <nav className="sf-checkout-progress" aria-label={t('checkout.progressLabel')}>
         <ol>
           <li className="is-complete">
             <Link to={ROUTES.CART}>
-              <span className="sf-progress-dot">✓</span><span>{t('checkout.stepCart')}</span>
+              <span className="sf-progress-dot">✓</span>
+              <span>{t('checkout.stepCart')}</span>
             </Link>
           </li>
-          <li className={activeId ? 'is-complete' : 'is-current'} aria-current={!activeId ? 'step' : undefined}>
+          <li
+            className={activeId ? 'is-complete' : 'is-current'}
+            aria-current={!activeId ? 'step' : undefined}
+          >
             <span className="sf-progress-content">
               <span className="sf-progress-dot">{activeId ? '✓' : '2'}</span>
               <span>{t('checkout.stepAddress')}</span>
@@ -346,10 +555,15 @@ export function CheckoutPage() {
       <form className="sf-checkout-layout" onSubmit={handleSubmit} noValidate>
         <div className="sf-checkout-main">
           <fieldset className="sf-checkout-section">
-            <legend><span className="sf-section-step">1</span>{t('checkout.deliveryAddress')}</legend>
+            <legend>
+              <span className="sf-section-step">1</span>
+              {t('checkout.deliveryAddress')}
+            </legend>
             <p className="sf-checkout-section-hint">{t('checkout.addressHint')}</p>
             {addressStatus === 'loading' && (
-              <p role="status" className="sf-checkout-hint">{t('checkout.loadingAddresses')}</p>
+              <p role="status" className="sf-checkout-hint">
+                {t('checkout.loadingAddresses')}
+              </p>
             )}
             {addressStatus === 'error' && (
               <Notice tone="error" className="sf-checkout-notice">
@@ -371,10 +585,14 @@ export function CheckoutPage() {
                   <span className="sf-choice-title">
                     {address.fullName}
                     <span className="sf-choice-tag">{t(`addresses.labels.${address.label}`)}</span>
-                    {address.isDefault && <span className="sf-choice-tag is-faint">{t('addresses.defaultBadge')}</span>}
+                    {address.isDefault && (
+                      <span className="sf-choice-tag is-faint">{t('addresses.defaultBadge')}</span>
+                    )}
                   </span>
                   <span className="sf-choice-line">{formatCheckoutAddress(address)}</span>
-                  <span className="sf-choice-line">{t('checkout.mobile', { phone: formatCheckoutPhone(address.phone) })}</span>
+                  <span className="sf-choice-line">
+                    {t('checkout.mobile', { phone: formatCheckoutPhone(address.phone) })}
+                  </span>
                 </ChoiceCard>
               ))}
               <ChoiceCard
@@ -398,6 +616,24 @@ export function CheckoutPage() {
                 {t('checkout.editSelectedAddress')}
               </Button>
             )}
+
+            <div className="tw-mt-4">
+              <label
+                htmlFor="checkout-email"
+                className="tw-block tw-text-xs tw-font-medium tw-text-[var(--c-muted)] tw-mb-1.5"
+              >
+                Receipt email address (optional)
+              </label>
+              <input
+                id="checkout-email"
+                type="email"
+                value={effectiveEmail}
+                onChange={(event) => setContactEmail(event.target.value)}
+                placeholder="you@example.com"
+                className="tw-w-full tw-h-10 tw-rounded-xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-page)] tw-px-3 tw-text-sm tw-text-[var(--c-ink)]"
+              />
+            </div>
+
             {deliveryVerdict && deliveryVerdict.serviceable && (
               <div
                 role="status"
@@ -427,40 +663,207 @@ export function CheckoutPage() {
           </fieldset>
 
           <fieldset className="sf-checkout-section">
-            <legend><span className="sf-section-step">2</span>{t('checkout.payment')}</legend>
-            <p className="sf-checkout-section-hint">{t('checkout.paymentHint')}</p>
-            <div className="sf-choice-list">
-              {!codDisallowed ? (
-                <ChoiceCard
-                  name="payment"
-                  value="cash"
-                  checked={effectivePayment === 'cash'}
-                  onChange={() => choosePayment('cash')}
+            <legend>
+              <span className="sf-section-step">2</span>
+              {t('checkout.payment')}
+            </legend>
+            <p className="sf-checkout-section-hint">
+              Choose how you want to pay. Only active payment methods configured by the store are shown.
+            </p>
+
+            {methodsState.loading ? (
+              <p role="status" className="sf-checkout-hint">
+                Loading available payment methods…
+              </p>
+            ) : methodsState.error ? (
+              <Notice tone="error" className="sf-checkout-notice">
+                <span>{methodsState.error}</span>{' '}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    setMethodsState((prev) => ({
+                      ...prev,
+                      loading: true,
+                      error: '',
+                      retryKey: prev.retryKey + 1,
+                    }))
+                  }
                 >
-                  <span className="sf-choice-title">{t('checkout.cash')}</span>
-                  <span className="sf-choice-line">{t('checkout.cashHint')}</span>
-                </ChoiceCard>
-              ) : (
-                <Notice tone="info" className="sf-checkout-notice">
-                  Cash on Delivery is not available for {selectedAddress?.city || 'this location'}. Online Payment is available.
-                </Notice>
-              )}
-              <ChoiceCard
-                name="payment"
-                value="online"
-                checked={effectivePayment === 'online'}
-                onChange={() => choosePayment('online')}
-              >
-                <span className="sf-choice-title">{t('checkout.online')}</span>
-                <span className="sf-choice-line">{t('checkout.onlineHint')}</span>
-              </ChoiceCard>
-            </div>
+                  {t('common.retry')}
+                </Button>
+              </Notice>
+            ) : !eligibleMethods.length ? (
+              <Notice tone="warning" className="sf-checkout-notice">
+                No payment methods are enabled yet. Add and enable Razorpay, Stripe, UPI, Bank Transfer, or Cash on Delivery in Admin → Payments → Payment Methods.
+              </Notice>
+            ) : (
+              <div className="sf-choice-list">
+                {eligibleMethods.map(({ method, eligible, reason }) => {
+                  const isSelected = activePaymentMethod?.code === method.code;
+                  const cfg = method.config || {};
+                  return (
+                    <div key={method.id} className={eligible ? '' : 'tw-opacity-60'}>
+                      <ChoiceCard
+                        name="payment"
+                        value={method.code}
+                        checked={isSelected}
+                        disabled={!eligible}
+                        onChange={() => {
+                          if (eligible) choosePayment(method.code);
+                        }}
+                      >
+                        <span className="sf-choice-title tw-flex tw-flex-wrap tw-items-center tw-gap-2">
+                          {method.logoUrl && (
+                            <img
+                              src={method.logoUrl}
+                              alt=""
+                              className="tw-h-5 tw-w-auto tw-object-contain"
+                            />
+                          )}
+                          <span>{method.name}</span>
+                          {method.isDefault && (
+                            <span className="sf-choice-tag is-faint">Recommended</span>
+                          )}
+                          {method.type === 'online' && method.mode === 'sandbox' && (
+                            <span className="sf-choice-tag">Test mode</span>
+                          )}
+                        </span>
+                        {method.description && (
+                          <span className="sf-choice-line">{method.description}</span>
+                        )}
+                        {!eligible && reason && (
+                          <span className="sf-choice-line tw-text-[var(--c-danger-ink)]">
+                            {reason}
+                          </span>
+                        )}
+                      </ChoiceCard>
+
+                      {isSelected && eligible && (
+                        <div className="tw-mt-2 tw-rounded-xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-page)] tw-p-4 tw-text-xs tw-text-[var(--c-muted)] tw-space-y-2.5">
+                          {method.instructions && (
+                            <p className="tw-m-0 tw-text-[var(--c-ink)]">{method.instructions}</p>
+                          )}
+
+                          {method.code === 'upi' && (
+                            <div className="tw-space-y-2">
+                              {cfg.merchantVpa && (
+                                <div className="tw-rounded-lg tw-bg-[var(--c-card)] tw-p-2.5 tw-border tw-border-[var(--c-hair)]">
+                                  <div className="tw-text-[11px] tw-uppercase tw-text-[var(--c-muted)]">
+                                    Pay to UPI ID (VPA)
+                                  </div>
+                                  <div className="tw-mt-0.5 tw-font-mono tw-text-sm tw-font-semibold tw-text-[var(--c-ink)]">
+                                    {cfg.merchantVpa}
+                                  </div>
+                                  {cfg.merchantName && (
+                                    <div className="tw-text-[11px] tw-text-[var(--c-muted)]">
+                                      {cfg.merchantName}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                              <div>
+                                <label
+                                  htmlFor="checkout-upi-ref"
+                                  className="tw-block tw-text-[11px] tw-font-medium tw-text-[var(--c-muted)] tw-mb-1"
+                                >
+                                  UPI UTR / Reference Number (optional)
+                                </label>
+                                <input
+                                  id="checkout-upi-ref"
+                                  type="text"
+                                  value={paymentReference}
+                                  onChange={(event) => setPaymentReference(event.target.value)}
+                                  placeholder="e.g. 432198765432"
+                                  className="tw-w-full tw-h-9 tw-rounded-lg tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-card)] tw-px-3 tw-font-mono tw-text-xs tw-text-[var(--c-ink)]"
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          {method.code === 'bank_transfer' && (
+                            <div className="tw-space-y-2">
+                              {(cfg.bankName || cfg.accountName || cfg.accountNumber || cfg.ifscCode) && (
+                                <dl className="tw-m-0 tw-grid tw-grid-cols-1 sm:tw-grid-cols-2 tw-gap-2 tw-rounded-lg tw-bg-[var(--c-card)] tw-p-3 tw-border tw-border-[var(--c-hair)]">
+                                  {cfg.bankName && (
+                                    <div>
+                                      <dt className="tw-text-[11px] tw-text-[var(--c-muted)]">Bank</dt>
+                                      <dd className="tw-m-0 tw-font-semibold tw-text-[var(--c-ink)]">
+                                        {cfg.bankName}
+                                      </dd>
+                                    </div>
+                                  )}
+                                  {cfg.accountName && (
+                                    <div>
+                                      <dt className="tw-text-[11px] tw-text-[var(--c-muted)]">
+                                        Account holder
+                                      </dt>
+                                      <dd className="tw-m-0 tw-font-semibold tw-text-[var(--c-ink)]">
+                                        {cfg.accountName}
+                                      </dd>
+                                    </div>
+                                  )}
+                                  {cfg.accountNumber && (
+                                    <div>
+                                      <dt className="tw-text-[11px] tw-text-[var(--c-muted)]">
+                                        Account number
+                                      </dt>
+                                      <dd className="tw-m-0 tw-font-mono tw-font-semibold tw-text-[var(--c-ink)]">
+                                        {cfg.accountNumber}
+                                      </dd>
+                                    </div>
+                                  )}
+                                  {cfg.ifscCode && (
+                                    <div>
+                                      <dt className="tw-text-[11px] tw-text-[var(--c-muted)]">
+                                        IFSC / SWIFT
+                                      </dt>
+                                      <dd className="tw-m-0 tw-font-mono tw-font-semibold tw-text-[var(--c-ink)]">
+                                        {cfg.ifscCode}
+                                      </dd>
+                                    </div>
+                                  )}
+                                </dl>
+                              )}
+                              <div>
+                                <label
+                                  htmlFor="checkout-bank-ref"
+                                  className="tw-block tw-text-[11px] tw-font-medium tw-text-[var(--c-muted)] tw-mb-1"
+                                >
+                                  NEFT / IMPS / RTGS Reference (optional)
+                                </label>
+                                <input
+                                  id="checkout-bank-ref"
+                                  type="text"
+                                  value={paymentReference}
+                                  onChange={(event) => setPaymentReference(event.target.value)}
+                                  placeholder="Enter transfer reference if already paid"
+                                  className="tw-w-full tw-h-9 tw-rounded-lg tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-card)] tw-px-3 tw-font-mono tw-text-xs tw-text-[var(--c-ink)]"
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          {method.code === 'cod' && cfg.requirePhoneVerification && (
+                            <p className="tw-m-0 tw-text-[11px] tw-text-[var(--c-muted)]">
+                              Phone verification may be requested before dispatch for Cash on Delivery orders.
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </fieldset>
         </div>
 
         <aside className="sf-checkout-side">
           {hasUnavailableItems && (
-            <Notice tone="warning" className="sf-checkout-notice">{t('checkout.unavailableItems')}</Notice>
+            <Notice tone="warning" className="sf-checkout-notice">
+              {t('checkout.unavailableItems')}
+            </Notice>
           )}
           <OrderSummary
             lines={lines}
@@ -486,7 +889,7 @@ export function CheckoutPage() {
                   setCouponInput(event.target.value);
                   if (couponMessage) setCouponMessage('');
                 }}
-                placeholder="Have a promo code? (e.g. WELCOME10)"
+                placeholder="Have a promo code?"
                 aria-label="Promo code"
                 className="tw-flex-1 tw-h-10 tw-rounded-xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-page)] tw-px-3 tw-text-xs tw-text-[var(--c-ink)]"
               />
@@ -504,15 +907,21 @@ export function CheckoutPage() {
               {couponMessage}
             </p>
           )}
-          {notice && <Notice tone={notice.tone} className="sf-checkout-notice">{notice.text}</Notice>}
-          <button type="submit" className="sf-place-order" disabled={checkoutBlocked || submitting}>
-            {checkoutBlocked
-              ? 'Coming Soon to This Location'
-              : submitting
-                ? 'Placing order…'
-                : t('checkout.placeOrder')}
+          {notice && (
+            <Notice tone={notice.tone} className="sf-checkout-notice">
+              {notice.text}
+            </Notice>
+          )}
+          <button
+            type="submit"
+            className="sf-place-order"
+            disabled={checkoutBlocked || submitting || !activePaymentMethod}
+          >
+            {submitButtonLabel()}
           </button>
-          <Link className="sf-checkout-back" to={ROUTES.CART}>{t('checkout.backToCart')}</Link>
+          <Link className="sf-checkout-back" to={ROUTES.CART}>
+            {t('checkout.backToCart')}
+          </Link>
         </aside>
       </form>
 

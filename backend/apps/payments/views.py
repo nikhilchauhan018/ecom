@@ -4,15 +4,26 @@ from __future__ import annotations
 
 from rest_framework import status
 from rest_framework.response import Response
+from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
 from apps.admin_auth.authentication import AdminBearerAuthentication
 from apps.admin_auth.permissions import IsAuthenticatedAdmin
 from apps.common.throttling import AdminAuthenticatedThrottle
 from apps.payments.cache import payments_cache_get_or_set
+from apps.payments.checkout import (
+    initiate_storefront_checkout,
+    verify_paypal_checkout,
+    verify_razorpay_payment,
+    verify_stripe_checkout,
+)
 from apps.payments.serializers import (
     PaymentMethodCreateSerializer,
     PaymentMethodUpdateSerializer,
+    PayPalVerifySerializer,
+    RazorpayVerifySerializer,
+    StorefrontCheckoutInitiateSerializer,
+    StripeVerifySerializer,
     TransactionBulkDeleteSerializer,
     TransactionBulkStatusSerializer,
     TransactionCreateSerializer,
@@ -295,6 +306,16 @@ class PaymentMethodSetDefaultView(ProtectedPaymentsAPIView):
 # ---------------------------------------------------------------------------
 
 
+class PublicCheckoutThrottle(SimpleRateThrottle):
+    """Per-IP rate limiter for public storefront checkout and payment verification."""
+
+    scope = "storefront_checkout"
+    rate = "30/min"
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
+
+
 class PublicPaymentMethodListView(APIView):
     """GET /api/payments/methods — Public read-only list of enabled checkout methods."""
 
@@ -309,3 +330,88 @@ class PublicPaymentMethodListView(APIView):
             ttl=60,
         )
         return Response(data, status=status.HTTP_200_OK)
+
+
+class PublicCheckoutAPIView(APIView):
+    authentication_classes = []
+    permission_classes = []
+    throttle_classes = [PublicCheckoutThrottle]
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        response["Cache-Control"] = "no-store"
+        return response
+
+
+class PublicCheckoutInitiateView(PublicCheckoutAPIView):
+    """POST /api/payments/checkout/initiate — Creates order & starts chosen payment flow."""
+
+    def post(self, request):
+        serializer = StorefrontCheckoutInitiateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return _validation_error_response(serializer.errors)
+        origin = request.headers.get("Origin") or ""
+        try:
+            result = initiate_storefront_checkout(
+                data=serializer.validated_data,
+                request_origin=origin,
+            )
+        except PaymentsServiceError as exc:
+            return _error_response(exc)
+        return Response(result, status=status.HTTP_201_CREATED)
+
+
+class PublicRazorpayVerifyView(PublicCheckoutAPIView):
+    """POST /api/payments/checkout/razorpay/verify — Verifies Razorpay HMAC signature."""
+
+    def post(self, request):
+        serializer = RazorpayVerifySerializer(data=request.data)
+        if not serializer.is_valid():
+            return _validation_error_response(serializer.errors)
+        data = serializer.validated_data
+        try:
+            result = verify_razorpay_payment(
+                order_ref=data["orderId"],
+                razorpay_order_id=data["razorpay_order_id"],
+                razorpay_payment_id=data["razorpay_payment_id"],
+                razorpay_signature=data["razorpay_signature"],
+            )
+        except PaymentsServiceError as exc:
+            return _error_response(exc)
+        return Response(result, status=status.HTTP_200_OK)
+
+
+class PublicStripeVerifyView(PublicCheckoutAPIView):
+    """POST /api/payments/checkout/stripe/verify — Verifies Stripe Checkout Session status."""
+
+    def post(self, request):
+        serializer = StripeVerifySerializer(data=request.data)
+        if not serializer.is_valid():
+            return _validation_error_response(serializer.errors)
+        data = serializer.validated_data
+        try:
+            result = verify_stripe_checkout(
+                order_ref=data["orderId"],
+                session_id=data["sessionId"],
+            )
+        except PaymentsServiceError as exc:
+            return _error_response(exc)
+        return Response(result, status=status.HTTP_200_OK)
+
+
+class PublicPayPalVerifyView(PublicCheckoutAPIView):
+    """POST /api/payments/checkout/paypal/verify — Captures & verifies PayPal order."""
+
+    def post(self, request):
+        serializer = PayPalVerifySerializer(data=request.data)
+        if not serializer.is_valid():
+            return _validation_error_response(serializer.errors)
+        data = serializer.validated_data
+        try:
+            result = verify_paypal_checkout(
+                order_ref=data["orderId"],
+                paypal_order_id=data["paypalOrderId"],
+            )
+        except PaymentsServiceError as exc:
+            return _error_response(exc)
+        return Response(result, status=status.HTTP_200_OK)
