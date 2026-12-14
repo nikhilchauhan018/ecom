@@ -10,7 +10,13 @@ import { useQueryState } from '../../hooks/useQueryState';
 import { useResource } from '../../hooks/useResource';
 import { useSearchInput } from '../../hooks/useSearchInput';
 import { getStoreSettings } from '../../config/settings';
-import { deleteSlider, listSliders, toggleSliderStatus } from '../../services/api/sliders';
+import {
+  deleteSlider,
+  listSliders,
+  resolveSliderImageUrl,
+  toggleSliderStatus,
+} from '../../services/api/sliders';
+import { safeAssetSrc } from '../appearance/appearanceUtils';
 import {
   formatSliderDate,
   getSliderPlacementMeta,
@@ -234,17 +240,20 @@ export default function SlidersPage() {
                       <td>
                         <div className="tw-flex tw-items-center tw-gap-2">
                           <div className="tw-flex -tw-space-x-1.5">
-                            {slider.slides.slice(0, 4).map((slide) => (
-                              <span
-                                key={slide.id}
-                                className="tw-inline-block tw-h-6 tw-w-8 tw-overflow-hidden tw-rounded tw-border tw-border-solid tw-border-card"
-                                style={{ backgroundColor: slide.backdropColor }}
-                              >
-                                {slide.imageUrl && (
-                                  <img src={slide.imageUrl} alt="" className="tw-h-full tw-w-full tw-object-cover" />
-                                )}
-                              </span>
-                            ))}
+                            {slider.slides.slice(0, 4).map((slide) => {
+                              const thumbSrc = safeAssetSrc(resolveSliderImageUrl(slide.imageUrl));
+                              return (
+                                <span
+                                  key={slide.id}
+                                  className="tw-inline-block tw-h-6 tw-w-8 tw-overflow-hidden tw-rounded tw-border tw-border-solid tw-border-card"
+                                  style={{ backgroundColor: slide.backdropColor }}
+                                >
+                                  {thumbSrc && (
+                                    <img src={thumbSrc} alt="" className="tw-h-full tw-w-full tw-object-cover" />
+                                  )}
+                                </span>
+                              );
+                            })}
                           </div>
                           <span className="tw-text-xs tw-text-muted">
                             {activeCount}/{slider.slides.length} active

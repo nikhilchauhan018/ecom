@@ -10,6 +10,7 @@ import {
 } from '../sliderUtils';
 import MediaPickerModal from '../../media/components/MediaPickerModal';
 import { safeAssetSrc } from '../../appearance/appearanceUtils';
+import { resolveSliderImageUrl, uploadSliderImage } from '../../../services/api/sliders';
 
 function buildInitialSlide(slide) {
   if (!slide) {
@@ -46,29 +47,34 @@ function SlideImageField({ label, hint, value, onChange, onSelectAsset }) {
   const inputRef = useRef(null);
   const [showUrl, setShowUrl] = useState(false);
   const [showMedia, setShowMedia] = useState(false);
-
+  const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
-  const safePreview = safeAssetSrc(value);
+  const safePreview = safeAssetSrc(resolveSliderImageUrl(value));
 
-  const handleFile = (event) => {
+  const handleFile = async (event) => {
     const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file) return;
     setUploadError('');
     const lowerName = String(file.name || '').toLowerCase();
     const lowerType = String(file.type || '').toLowerCase();
     if (!lowerType.startsWith('image/') || lowerType.includes('svg') || lowerName.endsWith('.svg')) {
-      setUploadError('Upload a PNG, JPG, WebP, or AVIF image (SVG is blocked for security).');
+      setUploadError('Upload a PNG, JPG, or WebP image (SVG is blocked for security).');
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
       setUploadError('Image exceeds the 5 MB upload limit.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') onChange(reader.result);
-    };
-    reader.readAsDataURL(file);
+    setUploading(true);
+    try {
+      const uploadedUrl = await uploadSliderImage(file);
+      onChange(uploadedUrl);
+    } catch (err) {
+      setUploadError(err?.message || 'Unable to upload slide image.');
+    } finally {
+      setUploading(false);
+    }
   };
 
   return (
@@ -85,22 +91,24 @@ function SlideImageField({ label, hint, value, onChange, onSelectAsset }) {
           )}
         </div>
         <div className="tw-flex tw-flex-col tw-gap-1 tw-text-xs">
-          <input ref={inputRef} type="file" accept="image/*" className="visually-hidden" onChange={handleFile} />
+          <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp" className="visually-hidden" onChange={handleFile} />
           <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-1.5">
             <button
               type="button"
+              disabled={uploading}
               onClick={() => setShowMedia(true)}
-              className="link-brand tw-w-fit tw-border-0 tw-bg-transparent tw-p-0 tw-font-medium hover:tw-underline"
+              className="link-brand tw-w-fit tw-border-0 tw-bg-transparent tw-p-0 tw-font-medium hover:tw-underline disabled:tw-opacity-50"
             >
               Media Library
             </button>
             <span className="tw-text-muted">·</span>
             <button
               type="button"
+              disabled={uploading}
               onClick={() => inputRef.current?.click()}
-              className="link-brand tw-w-fit tw-border-0 tw-bg-transparent tw-p-0 tw-font-medium hover:tw-underline"
+              className="link-brand tw-w-fit tw-border-0 tw-bg-transparent tw-p-0 tw-font-medium hover:tw-underline disabled:tw-opacity-50"
             >
-              Upload
+              {uploading ? 'Uploading…' : 'Upload'}
             </button>
           </div>
           <div className="tw-flex tw-items-center tw-gap-1.5 tw-text-muted">

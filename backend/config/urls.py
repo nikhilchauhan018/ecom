@@ -18,4 +18,8 @@ urlpatterns = [
     path("api/ads/", include("apps.ads.public_urls")),
     path("api/admin/contacts/", include("apps.contact.urls")),
     path("api/contact/", include("apps.contact.public_urls")),
+    path("api/admin/sliders/", include("apps.sliders.urls")),
+    path("api/sliders/", include("apps.sliders.public_urls")),
+    path("api/admin/faqs/", include("apps.faqs.urls")),
+    path("api/faqs/", include("apps.faqs.public_urls")),
 ]

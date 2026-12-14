@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { listFaqs, voteFaqHelpful } from '../../../admin/services/api/faqs';
+import { listPublishedFaqs, voteFaqHelpful } from '../../../admin/services/api/faqs';
 import { Icon } from '../../components/ui/Icon';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ROUTES } from '../../config/constants';
@@ -19,7 +19,7 @@ export function FaqsPage() {
 
   useEffect(() => {
     let active = true;
-    listFaqs({ status: 'published', perPage: 100 })
+    listPublishedFaqs()
       .then((res) => {
         if (!active) return;
         setFaqs(Array.isArray(res?.allPublished) ? res.allPublished : []);
@@ -148,7 +148,7 @@ export function FaqsPage() {
                   className="tw-mt-1 tw-shrink-0 tw-text-[var(--c-muted)] tw-transition-transform group-open:tw-rotate-90"
                 />
               </summary>
-              <p className="tw-m-0 tw-mt-3 tw-text-sm tw-leading-relaxed tw-text-[var(--c-muted)]">
+              <p className="tw-m-0 tw-mt-3 tw-whitespace-pre-line tw-text-sm tw-leading-relaxed tw-text-[var(--c-muted)]">
                 {item.answer}
               </p>
               <div className="tw-mt-4 tw-flex tw-items-center tw-gap-3 tw-text-xs tw-text-[var(--c-muted)]">

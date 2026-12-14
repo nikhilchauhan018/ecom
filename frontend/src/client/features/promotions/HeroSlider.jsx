@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getPublishedSliderByPlacement } from '../../../admin/services/api/sliders';
+import {
+  getPublishedSliderByPlacement,
+  resolveSliderImageUrl,
+} from '../../../admin/services/api/sliders';
 import { safeAppearanceUrl, safeAssetSrc } from '../../../admin/features/appearance/appearanceUtils';
 import { HeroBanner } from '../home/components/HeroBanner';
 import { TopBar } from '../home/components/TopBar';
@@ -96,7 +99,9 @@ export function HeroSlider({
   }
 
   const current = slides[safeIndex];
-  const imgSrc = safeAssetSrc(current.imageUrl || current.mobileImageUrl);
+  const desktopImgSrc = safeAssetSrc(resolveSliderImageUrl(current.imageUrl));
+  const mobileImgSrc = safeAssetSrc(resolveSliderImageUrl(current.mobileImageUrl));
+  const imgSrc = desktopImgSrc || mobileImgSrc;
   const backdrop = /^#[0-9a-f]{3,8}$/i.test(String(current.backdropColor || '').trim())
     ? current.backdropColor
     : '#cbd5cf';
@@ -144,13 +149,15 @@ export function HeroSlider({
       {/* Slide Backdrop & Image */}
       <div className="tw-absolute tw-inset-0 tw-w-full tw-h-full">
         {imgSrc ? (
-          <img
-            key={current.id}
-            src={imgSrc}
-            alt={current.imageAlt || current.title}
-            referrerPolicy="no-referrer"
-            className="tw-w-full tw-h-full tw-object-cover tw-transition-opacity tw-duration-300"
-          />
+          <picture key={current.id} className="tw-block tw-w-full tw-h-full">
+            {mobileImgSrc && <source media="(max-width: 767px)" srcSet={mobileImgSrc} />}
+            <img
+              src={imgSrc}
+              alt={current.imageAlt || current.title}
+              referrerPolicy="no-referrer"
+              className="tw-w-full tw-h-full tw-object-cover tw-transition-opacity tw-duration-300"
+            />
+          </picture>
         ) : (
           <div
             className="tw-w-full tw-h-full"
