@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import Icon from '../../../components/ui/Icon';
+import { safeAssetSrc } from '../../appearance/appearanceUtils';
+import { resolveSliderImageUrl } from '../../../services/api/sliders';
 import { getSliderPlacementMeta } from '../sliderUtils';
 
 export default function SliderLivePreview({ slider }) {
@@ -22,9 +24,10 @@ export default function SliderLivePreview({ slider }) {
     setRawIndex((current) => (current + 1) % previewSlides.length);
   };
 
-  const imageSrc = slide
+  const rawImageSrc = slide
     ? (viewport === 'mobile' && slide.mobileImageUrl ? slide.mobileImageUrl : slide.imageUrl)
     : '';
+  const imageSrc = safeAssetSrc(resolveSliderImageUrl(rawImageSrc));
 
   return (
     <div className="tw-space-y-3">

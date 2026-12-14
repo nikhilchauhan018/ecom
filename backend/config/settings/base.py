@@ -53,6 +53,8 @@ INSTALLED_APPS = [
     "apps.payments",
     "apps.ads",
     "apps.contact",
+    "apps.sliders",
+    "apps.faqs",
 ]
 
 MIDDLEWARE = [

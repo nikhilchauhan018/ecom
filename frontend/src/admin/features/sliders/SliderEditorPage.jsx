@@ -12,6 +12,7 @@ import {
   deleteSlide,
   getSlider,
   reorderSlide,
+  resolveSliderImageUrl,
   toggleSlideStatus,
   updateSlide,
   updateSlider,
@@ -132,9 +133,12 @@ export default function SliderEditorPage() {
   const handleReorder = async (index, direction) => {
     if (!isEdit || slideBusy) return;
     setSlideBusy(true);
+    setError('');
     try {
       const updated = await reorderSlide(id, index, direction);
       setSlider(updated);
+    } catch (reorderError) {
+      setError(reorderError.message || 'Unable to reorder slide.');
     } finally {
       setSlideBusy(false);
     }
@@ -143,9 +147,12 @@ export default function SliderEditorPage() {
   const handleToggleSlide = async (slideId) => {
     if (!isEdit || slideBusy) return;
     setSlideBusy(true);
+    setError('');
     try {
       const updated = await toggleSlideStatus(id, slideId);
       setSlider(updated);
+    } catch (toggleError) {
+      setError(toggleError.message || 'Unable to update slide status.');
     } finally {
       setSlideBusy(false);
     }
@@ -154,11 +161,15 @@ export default function SliderEditorPage() {
   const handleConfirmDeleteSlide = async () => {
     if (!isEdit || !deleteSlideTarget || slideBusy) return;
     setSlideBusy(true);
+    setError('');
     try {
       const updated = await deleteSlide(id, deleteSlideTarget.id);
       setSlider(updated);
       setDeleteSlideTarget(null);
       setNotice('Slide removed.');
+    } catch (deleteError) {
+      setError(deleteError.message || 'Unable to remove slide.');
+      setDeleteSlideTarget(null);
     } finally {
       setSlideBusy(false);
     }
@@ -264,8 +275,12 @@ export default function SliderEditorPage() {
                         className="tw-flex tw-h-14 tw-w-24 tw-shrink-0 tw-items-center tw-justify-center tw-overflow-hidden tw-rounded-lg tw-border tw-border-solid tw-border-hair"
                         style={{ backgroundColor: slide.backdropColor }}
                       >
-                        {safeAssetSrc(slide.imageUrl) ? (
-                          <img src={safeAssetSrc(slide.imageUrl)} alt={slide.imageAlt || slide.title} className="tw-h-full tw-w-full tw-object-cover" />
+                        {safeAssetSrc(resolveSliderImageUrl(slide.imageUrl)) ? (
+                          <img
+                            src={safeAssetSrc(resolveSliderImageUrl(slide.imageUrl))}
+                            alt={slide.imageAlt || slide.title}
+                            className="tw-h-full tw-w-full tw-object-cover"
+                          />
                         ) : (
                           <Icon name="image" size={18} className="tw-text-[#17181a]/60" />
                         )}

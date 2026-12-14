@@ -1,217 +1,209 @@
-import { slidersMock } from '../../data/sliders.mock';
+import { adminAuthStore } from './adminAuth';
+import { buildQueryString, ecommerceRequest } from './ecommerceClient';
 import {
   normalizeSliderKey,
-  reorderItems,
-  SLIDER_STATUS_LABELS,
-  summarizeSliders,
   validateSlideForm,
   validateSliderForm,
 } from '../../features/sliders/sliderUtils';
 
-const delay = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 120));
+const API_ORIGIN =
+  typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL
+    ? String(import.meta.env.VITE_API_URL).replace(/\/$/, '')
+    : '';
 
-const cloneSlider = (slider) => ({
-  ...slider,
-  slides: slider.slides.map((slide) => ({ ...slide })),
-});
+const ADMIN_SLIDERS_PREFIX = '/api/admin/sliders';
+const PUBLIC_SLIDERS_PREFIX = '/api/sliders';
+
+const slidersRequest = (path, options = {}) =>
+  ecommerceRequest(path, { ...options, prefix: ADMIN_SLIDERS_PREFIX });
+
+export function resolveSliderImageUrl(rawUrl) {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/api/sliders/media/') && API_ORIGIN) {
+    return `${API_ORIGIN}${trimmed}`;
+  }
+  return trimmed;
+}
 
 export async function listSliders({ search = '', status = '', placement = '' } = {}) {
-  const query = String(search).trim().toLowerCase();
-  const data = slidersMock
-    .filter((slider) => {
-      const searchable = `${slider.name} ${slider.key} ${slider.description}`.toLowerCase();
-      return (
-        (!query || searchable.includes(query))
-        && (!status || slider.status === status)
-        && (!placement || slider.placement === placement)
-      );
-    })
-    .map(cloneSlider);
-
-  return delay({
-    data,
-    meta: { total: data.length },
-    summary: summarizeSliders(slidersMock),
-  });
+  const qs = buildQueryString({ search, status, placement });
+  return slidersRequest(`/${qs}`);
 }
 
 export async function getSlider(id) {
-  const found = slidersMock.find((item) => item.id === String(id));
-  return delay(found ? cloneSlider(found) : null);
+  return slidersRequest(`/${encodeURIComponent(String(id))}`, {
+    allowNotFoundNull: true,
+  });
 }
 
 export async function createSlider(payload) {
   const error = validateSliderForm(payload);
   if (error) throw new Error(error);
 
-  const key = normalizeSliderKey(payload.key || payload.name);
-  if (slidersMock.some((item) => item.key === key)) {
-    throw new Error(`A slider with key "${key}" already exists.`);
-  }
-
-  const now = new Date().toISOString();
-  const next = {
-    id: `slider-${Date.now().toString().slice(-5)}`,
-    name: String(payload.name).trim(),
-    key,
-    placement: payload.placement || 'home_hero_slider',
-    description: String(payload.description || '').trim(),
-    status: SLIDER_STATUS_LABELS[payload.status] ? payload.status : 'draft',
-    autoplay: Boolean(payload.autoplay),
-    autoplaySpeed: Math.max(1500, Number(payload.autoplaySpeed) || 5000),
-    showArrows: payload.showArrows !== false,
-    showDots: payload.showDots !== false,
-    infiniteLoop: payload.infiniteLoop !== false,
-    updatedAt: now,
-    slides: [],
-  };
-
-  slidersMock.unshift(next);
-  return delay(cloneSlider(next));
+  return slidersRequest('/', {
+    method: 'POST',
+    body: {
+      name: String(payload.name).trim(),
+      key: normalizeSliderKey(payload.key || payload.name),
+      placement: payload.placement || 'home_hero_slider',
+      description: String(payload.description || '').trim(),
+      status: payload.status || 'draft',
+      autoplay: Boolean(payload.autoplay),
+      autoplaySpeed: Math.max(1500, Number(payload.autoplaySpeed) || 5000),
+      showArrows: payload.showArrows !== false,
+      showDots: payload.showDots !== false,
+      infiniteLoop: payload.infiniteLoop !== false,
+    },
+  });
 }
 
 export async function updateSlider(id, payload) {
-  const target = slidersMock.find((item) => item.id === String(id));
-  if (!target) throw new Error('Slider not found.');
-
-  const merged = { ...target, ...payload };
-  const error = validateSliderForm(merged);
+  const error = validateSliderForm(payload);
   if (error) throw new Error(error);
 
-  const key = normalizeSliderKey(payload.key ?? target.key);
-  if (slidersMock.some((item) => item.id !== target.id && item.key === key)) {
-    throw new Error(`A slider with key "${key}" already exists.`);
-  }
-
-  target.name = String(merged.name).trim();
-  target.key = key;
-  target.placement = merged.placement || target.placement;
-  target.description = String(merged.description || '').trim();
-  target.status = SLIDER_STATUS_LABELS[merged.status] ? merged.status : target.status;
-  target.autoplay = Boolean(merged.autoplay);
-  target.autoplaySpeed = Math.max(1500, Number(merged.autoplaySpeed) || 5000);
-  target.showArrows = Boolean(merged.showArrows);
-  target.showDots = Boolean(merged.showDots);
-  target.infiniteLoop = Boolean(merged.infiniteLoop);
-  target.updatedAt = new Date().toISOString();
-
-  return delay(cloneSlider(target));
+  return slidersRequest(`/${encodeURIComponent(String(id))}`, {
+    method: 'PATCH',
+    body: {
+      name: String(payload.name).trim(),
+      key: normalizeSliderKey(payload.key || payload.name),
+      placement: payload.placement || 'home_hero_slider',
+      description: String(payload.description || '').trim(),
+      status: payload.status || 'draft',
+      autoplay: Boolean(payload.autoplay),
+      autoplaySpeed: Math.max(1500, Number(payload.autoplaySpeed) || 5000),
+      showArrows: Boolean(payload.showArrows),
+      showDots: Boolean(payload.showDots),
+      infiniteLoop: Boolean(payload.infiniteLoop),
+    },
+  });
 }
 
 export async function toggleSliderStatus(id) {
-  const target = slidersMock.find((item) => item.id === String(id));
-  if (!target) throw new Error('Slider not found.');
-  target.status = target.status === 'published' ? 'draft' : 'published';
-  target.updatedAt = new Date().toISOString();
-  return delay(cloneSlider(target));
+  return slidersRequest(`/${encodeURIComponent(String(id))}/toggle`, {
+    method: 'POST',
+  });
 }
 
 export async function deleteSlider(id) {
-  const index = slidersMock.findIndex((item) => item.id === String(id));
-  if (index < 0) return delay({ deleted: false });
-  slidersMock.splice(index, 1);
-  return delay({ deleted: true });
+  return slidersRequest(`/${encodeURIComponent(String(id))}`, {
+    method: 'DELETE',
+  });
+}
+
+function buildSlideBody(slidePayload) {
+  return {
+    eyebrow: String(slidePayload.eyebrow || '').trim(),
+    title: String(slidePayload.title || '').trim(),
+    subtitle: String(slidePayload.subtitle || '').trim(),
+    ctaLabel: String(slidePayload.ctaLabel || '').trim(),
+    ctaUrl: String(slidePayload.ctaUrl || '/shop').trim(),
+    openInNewTab: Boolean(slidePayload.openInNewTab),
+    imageUrl: String(slidePayload.imageUrl || '').trim(),
+    mobileImageUrl: String(slidePayload.mobileImageUrl || '').trim(),
+    imageAlt: String(slidePayload.imageAlt || slidePayload.title || '').trim(),
+    backdropColor: String(slidePayload.backdropColor || '#cbd5cf').trim(),
+    active: slidePayload.active !== false,
+  };
 }
 
 export async function addSlide(sliderId, slidePayload) {
   const error = validateSlideForm(slidePayload);
   if (error) throw new Error(error);
 
-  const slider = slidersMock.find((item) => item.id === String(sliderId));
-  if (!slider) throw new Error('Slider not found.');
-
-  const nextSlide = {
-    id: `slide-${Date.now().toString().slice(-5)}`,
-    order: slider.slides.length + 1,
-    eyebrow: String(slidePayload.eyebrow || '').trim(),
-    title: String(slidePayload.title).trim(),
-    subtitle: String(slidePayload.subtitle || '').trim(),
-    ctaLabel: String(slidePayload.ctaLabel || '').trim(),
-    ctaUrl: String(slidePayload.ctaUrl || '/shop').trim(),
-    openInNewTab: Boolean(slidePayload.openInNewTab),
-    imageUrl: String(slidePayload.imageUrl || '').trim(),
-    mobileImageUrl: String(slidePayload.mobileImageUrl || '').trim(),
-    imageAlt: String(slidePayload.imageAlt || slidePayload.title).trim(),
-    backdropColor: String(slidePayload.backdropColor || '#cbd5cf').trim(),
-    active: slidePayload.active !== false,
-  };
-
-  slider.slides.push(nextSlide);
-  slider.updatedAt = new Date().toISOString();
-  return delay(cloneSlider(slider));
+  return slidersRequest(`/${encodeURIComponent(String(sliderId))}/slides`, {
+    method: 'POST',
+    body: buildSlideBody(slidePayload),
+  });
 }
 
 export async function updateSlide(sliderId, slideId, slidePayload) {
   const error = validateSlideForm(slidePayload);
   if (error) throw new Error(error);
 
-  const slider = slidersMock.find((item) => item.id === String(sliderId));
-  if (!slider) throw new Error('Slider not found.');
-  const slide = slider.slides.find((item) => item.id === String(slideId));
-  if (!slide) throw new Error('Slide not found.');
-
-  Object.assign(slide, {
-    eyebrow: String(slidePayload.eyebrow || '').trim(),
-    title: String(slidePayload.title).trim(),
-    subtitle: String(slidePayload.subtitle || '').trim(),
-    ctaLabel: String(slidePayload.ctaLabel || '').trim(),
-    ctaUrl: String(slidePayload.ctaUrl || '/shop').trim(),
-    openInNewTab: Boolean(slidePayload.openInNewTab),
-    imageUrl: String(slidePayload.imageUrl || '').trim(),
-    mobileImageUrl: String(slidePayload.mobileImageUrl || '').trim(),
-    imageAlt: String(slidePayload.imageAlt || slidePayload.title).trim(),
-    backdropColor: String(slidePayload.backdropColor || '#cbd5cf').trim(),
-    active: Boolean(slidePayload.active),
-  });
-  slider.updatedAt = new Date().toISOString();
-  return delay(cloneSlider(slider));
+  return slidersRequest(
+    `/${encodeURIComponent(String(sliderId))}/slides/${encodeURIComponent(String(slideId))}`,
+    {
+      method: 'PATCH',
+      body: buildSlideBody(slidePayload),
+    },
+  );
 }
 
 export async function toggleSlideStatus(sliderId, slideId) {
-  const slider = slidersMock.find((item) => item.id === String(sliderId));
-  if (!slider) throw new Error('Slider not found.');
-  const slide = slider.slides.find((item) => item.id === String(slideId));
-  if (!slide) throw new Error('Slide not found.');
-  slide.active = !slide.active;
-  slider.updatedAt = new Date().toISOString();
-  return delay(cloneSlider(slider));
+  return slidersRequest(
+    `/${encodeURIComponent(String(sliderId))}/slides/${encodeURIComponent(String(slideId))}/toggle`,
+    {
+      method: 'POST',
+    },
+  );
 }
 
 export async function reorderSlide(sliderId, index, direction) {
-  const slider = slidersMock.find((item) => item.id === String(sliderId));
-  if (!slider) throw new Error('Slider not found.');
-  slider.slides = reorderItems(slider.slides, index, direction);
-  slider.updatedAt = new Date().toISOString();
-  return delay(cloneSlider(slider));
-}
-
-export async function deleteSlide(sliderId, slideId) {
-  const slider = slidersMock.find((item) => item.id === String(sliderId));
-  if (!slider) throw new Error('Slider not found.');
-  slider.slides = slider.slides
-    .filter((item) => item.id !== String(slideId))
-    .map((item, idx) => ({ ...item, order: idx + 1 }));
-  slider.updatedAt = new Date().toISOString();
-  return delay(cloneSlider(slider));
-}
-
-export async function getPublishedSliderByPlacement(placement) {
-  const slot = String(placement || '').trim();
-  const found = slidersMock.find(
-    (item) => item.status === 'published' && (!slot || item.placement === slot),
-  );
-  if (!found) return delay(null);
-
-  const activeSlides = [...(found.slides || [])]
-    .filter((slide) => slide.active !== false)
-    .sort((left, right) => (Number(left.order) || 0) - (Number(right.order) || 0))
-    .map((slide) => ({ ...slide }));
-
-  if (!activeSlides.length) return delay(null);
-
-  return delay({
-    ...found,
-    slides: activeSlides,
+  return slidersRequest(`/${encodeURIComponent(String(sliderId))}/slides/reorder`, {
+    method: 'POST',
+    body: { index: Number(index), direction },
   });
 }
 
+export async function deleteSlide(sliderId, slideId) {
+  return slidersRequest(
+    `/${encodeURIComponent(String(sliderId))}/slides/${encodeURIComponent(String(slideId))}`,
+    {
+      method: 'DELETE',
+    },
+  );
+}
+
+export async function uploadSliderImage(file) {
+  const token = adminAuthStore.getToken();
+  if (!token) {
+    const err = new Error('Admin session required.');
+    err.status = 401;
+    throw err;
+  }
+
+  const formData = new FormData();
+  formData.append('image', file);
+
+  let response;
+  try {
+    response = await fetch(`${API_ORIGIN}${ADMIN_SLIDERS_PREFIX}/upload-image`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    });
+  } catch {
+    throw new Error('Unable to reach the store API server. Please try again.');
+  }
+
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  const isJson = contentType.includes('application/json');
+  let data = {};
+  if (isJson) {
+    try {
+      data = await response.json();
+    } catch {
+      data = {};
+    }
+  }
+
+  if (response.status === 401) {
+    adminAuthStore.clearSession();
+  }
+
+  if (!response.ok || !isJson || !data.url) {
+    throw new Error(data.error || 'Unable to upload slide image.');
+  }
+
+  return data.url;
+}
+
+export async function getPublishedSliderByPlacement(placement) {
+  const qs = buildQueryString({ placement: String(placement || '').trim() });
+  const res = await ecommerceRequest(`/placement${qs}`, {
+    auth: false,
+    prefix: PUBLIC_SLIDERS_PREFIX,
+  });
+  return res?.slider ?? null;
+}
