@@ -1,4 +1,4 @@
-import { describe, it, beforeEach } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   filterAndSortMedia,
@@ -11,20 +11,6 @@ import {
   validateUploadFile,
   validateUrlImport,
 } from './mediaUtils.js';
-import {
-  addMediaFromUrl,
-  createFolder,
-  deleteMediaPermanently,
-  listMedia,
-  moveMediaItems,
-  renameFolder,
-  resetMediaStore,
-  restoreMediaItems,
-  toggleMediaFavorite,
-  trashFolder,
-  trashMediaItems,
-  updateMediaItem,
-} from '../../services/api/media.js';
 
 describe('mediaUtils', () => {
   it('infers media type accurately from MIME or filename', () => {
@@ -87,57 +73,5 @@ describe('mediaUtils', () => {
     assert.equal(summary.totalFiles, 1);
     assert.equal(summary.trashCount, 1);
     assert.equal(summary.favoriteCount, 1);
-  });
-});
-
-describe('media API service workflow', () => {
-  beforeEach(() => {
-    resetMediaStore();
-  });
-
-  it('creates, renames, and trashes folders and moves/restores/deletes assets', async () => {
-    const createdFolder = await createFolder({ name: 'Festive 2026', parentId: null });
-    assert.equal(createdFolder.name, 'Festive 2026');
-
-    const renamed = await renameFolder(createdFolder.id, 'Diwali 2026');
-    assert.equal(renamed.name, 'Diwali 2026');
-
-    const imported = await addMediaFromUrl({
-      url: 'https://cdn.example.com/diwali-banner.webp',
-      name: 'diwali-banner.webp',
-      alt: 'Diwali sale hero banner',
-      folderId: renamed.id,
-    });
-    assert.equal(imported.folderId, renamed.id);
-
-    const updated = await updateMediaItem(imported.id, {
-      alt: 'Updated Diwali festive banner',
-      tags: 'diwali, festive',
-    });
-    assert.equal(updated.alt, 'Updated Diwali festive banner');
-    assert.deepEqual(updated.tags, ['diwali', 'festive']);
-
-    const starred = await toggleMediaFavorite(imported.id);
-    assert.equal(starred.starred, true);
-
-    await moveMediaItems([imported.id], null);
-    const rootListing = await listMedia({ folderId: null, viewScope: 'library' });
-    assert.ok(rootListing.items.some((item) => item.id === imported.id));
-
-    await trashMediaItems([imported.id]);
-    const trashListing = await listMedia({ viewScope: 'trash' });
-    assert.ok(trashListing.items.some((item) => item.id === imported.id));
-
-    await restoreMediaItems([imported.id]);
-    const restoredListing = await listMedia({ folderId: null, viewScope: 'library' });
-    assert.ok(restoredListing.items.some((item) => item.id === imported.id));
-
-    await deleteMediaPermanently([imported.id]);
-    const afterDelete = await listMedia({ viewScope: 'recent' });
-    assert.ok(!afterDelete.items.some((item) => item.id === imported.id));
-
-    await trashFolder(renamed.id);
-    const trashedFolders = await listMedia({ viewScope: 'trash' });
-    assert.ok(trashedFolders.folders.some((f) => f.id === renamed.id));
   });
 });

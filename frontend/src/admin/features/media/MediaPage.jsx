@@ -145,6 +145,11 @@ export default function MediaPage() {
         setNotice({ tone: 'error', text: res.errors[0] });
       }
       reload();
+    } catch (uploadError) {
+      setNotice({
+        tone: 'error',
+        text: uploadError?.message || 'Unable to upload files right now.',
+      });
     } finally {
       setBusy(false);
       if (fileInputRef.current) fileInputRef.current.value = '';

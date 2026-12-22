@@ -26,4 +26,6 @@ urlpatterns = [
     path("api/newsletters/", include("apps.newsletters.public_urls")),
     path("api/admin/locations/", include("apps.locations.urls")),
     path("api/locations/", include("apps.locations.public_urls")),
+    path("api/admin/media/", include("apps.media.urls")),
+    path("api/media/", include("apps.media.public_urls")),
 ]

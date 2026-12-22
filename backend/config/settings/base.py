@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     "apps.faqs",
     "apps.newsletters",
     "apps.locations",
+    "apps.media",
 ]
 
 MIDDLEWARE = [
