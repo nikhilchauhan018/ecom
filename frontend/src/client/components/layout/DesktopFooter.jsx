@@ -6,7 +6,7 @@ import { useT } from '../../hooks/useT';
 import { safeHttpUrl } from '../../utils/safeUrl';
 import { safeAppearanceUrl, safeAssetSrc } from '../../../admin/features/appearance/appearanceUtils';
 import {
-  getNewsletterSettings,
+  getPublicNewsletterConfig,
   subscribeStorefrontNewsletter,
 } from '../../../admin/services/api/newsletters';
 
@@ -27,7 +27,7 @@ export function DesktopFooter() {
 
   useEffect(() => {
     let active = true;
-    getNewsletterSettings()
+    getPublicNewsletterConfig()
       .then((data) => {
         if (active) setNewsletterMeta(data);
       })
@@ -47,9 +47,11 @@ export function DesktopFooter() {
       const codeNote = res.welcomeDiscountCode ? ` Use code ${res.welcomeDiscountCode} at checkout.` : '';
       setFeedback({
         tone: 'success',
-        text: res.alreadySubscribed
-          ? `You're already subscribed!${codeNote}`
-          : `Welcome aboard!${codeNote}`,
+        text: res.pendingConfirmation
+          ? `Thanks for signing up! Please check your inbox to confirm your subscription.${codeNote}`
+          : res.alreadySubscribed
+            ? `You're already subscribed!${codeNote}`
+            : `Welcome aboard!${codeNote}`,
       });
       setEmail('');
     } catch (err) {

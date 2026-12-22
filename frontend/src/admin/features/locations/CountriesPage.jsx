@@ -14,6 +14,7 @@ import {
   deleteCountry,
   listCountries,
   saveCountry,
+  seedIndiaLocations,
   toggleCountryStatus,
 } from '../../services/api/locations';
 import {
@@ -54,6 +55,7 @@ export default function CountriesPage() {
   const [busyId, setBusyId] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [seedingIndia, setSeedingIndia] = useState(false);
   const [notice, setNotice] = useState(null);
 
   const openCreate = () => {
@@ -122,6 +124,34 @@ export default function CountriesPage() {
     }
   };
 
+  const handleSeedIndia = async () => {
+    if (seedingIndia) return;
+    setSeedingIndia(true);
+    setNotice(null);
+    try {
+      const stats = await seedIndiaLocations();
+      const addedAnything =
+        (stats?.createdCountries || 0) +
+          (stats?.createdStates || 0) +
+          (stats?.createdCities || 0) >
+        0;
+      setNotice({
+        tone: 'success',
+        text: addedAnything
+          ? `India locations loaded: +${stats.createdStates} states/UTs and +${stats.createdCities} cities added (Total: ${stats.totalStates} states/UTs, ${stats.totalCities} cities).`
+          : `All India states (${stats.totalStates}) and cities (${stats.totalCities}) are already loaded.`,
+      });
+      reload();
+    } catch (seedError) {
+      setNotice({
+        tone: 'error',
+        text: seedError.message || 'Unable to load India locations right now.',
+      });
+    } finally {
+      setSeedingIndia(false);
+    }
+  };
+
   return (
     <div className="tw-flex tw-flex-col tw-gap-5">
       <header className="tw-flex tw-flex-wrap tw-items-end tw-justify-between tw-gap-3">
@@ -139,6 +169,13 @@ export default function CountriesPage() {
           </p>
         </div>
         <div className="tw-flex tw-flex-wrap tw-items-center tw-gap-2">
+          <Button
+            variant="secondary"
+            onClick={handleSeedIndia}
+            disabled={seedingIndia}
+          >
+            {seedingIndia ? 'Loading India Data...' : 'Load India States & Cities'}
+          </Button>
           <Link
             to="/ecommerce/locations/rules"
             className="tw-inline-flex tw-h-10 tw-items-center tw-gap-2 tw-rounded-md tw-border tw-border-solid tw-border-field tw-px-3.5 tw-text-sm tw-font-medium tw-text-ink hover:tw-bg-page"

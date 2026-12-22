@@ -15,6 +15,7 @@ import { safeAssetSrc } from '../../../admin/features/appearance/appearanceUtils
 import { useSettings } from '../../hooks/useSettings';
 import { formatMoney } from '../../utils/formatMoney';
 import { submitContactInquiry } from '../../../admin/services/api/contacts';
+import { subscribeStorefrontNewsletter } from '../../../admin/services/api/newsletters';
 
 const SAFE_MAILTO_EMAIL = /^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]{2,}$/;
 
@@ -144,36 +145,67 @@ function ContactFormBlock({ successMessage }) {
 
 function NewsletterBlock({ heading }) {
   const [email, setEmail] = useState('');
-  const [done, setDone] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [confirmation, setConfirmation] = useState('');
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-    if (!email.trim()) return;
-    setDone(true);
-    setEmail('');
+    if (submitting || !email.trim()) return;
+    setSubmitting(true);
+    setError('');
+    try {
+      const res = await subscribeStorefrontNewsletter({ email, source: 'footer_form' });
+      const codeNote = res.welcomeDiscountCode ? ` Use code ${res.welcomeDiscountCode} at checkout.` : '';
+      setConfirmation(
+        res.pendingConfirmation
+          ? `Thanks for signing up! Please check your inbox to confirm your subscription.${codeNote}`
+          : res.alreadySubscribed
+            ? `You're already subscribed!${codeNote}`
+            : `Thanks for subscribing!${codeNote}`,
+      );
+      setEmail('');
+    } catch (err) {
+      setError(err?.message || 'Unable to subscribe right now.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div className="tw-rounded-2xl tw-border tw-border-[var(--c-line)] tw-bg-[var(--c-card)] tw-p-5">
       <h2 className="tw-m-0 tw-mb-3 tw-text-base tw-font-semibold tw-text-ink">{heading}</h2>
-      {done ? (
-        <p className="tw-m-0 tw-text-sm tw-text-[var(--c-muted)]">Thanks for subscribing.</p>
+      {confirmation ? (
+        <p role="status" className="tw-m-0 tw-text-sm tw-text-[var(--c-muted)]">
+          {confirmation}
+        </p>
       ) : (
-        <form onSubmit={handleSubmit} className="tw-flex tw-flex-wrap tw-gap-2.5">
-          <input
-            type="email"
-            required
-            placeholder="Enter your email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="tw-h-10 tw-min-w-[200px] tw-flex-1 tw-rounded-xl tw-border tw-border-[var(--c-line)] tw-bg-white tw-px-3.5 tw-text-sm tw-text-ink"
-          />
-          <button
-            type="submit"
-            className="tw-inline-flex tw-h-10 tw-items-center tw-justify-center tw-rounded-xl tw-border-0 tw-bg-[var(--c-brand)] tw-px-4 tw-text-sm tw-font-medium tw-text-white"
-          >
-            Subscribe
-          </button>
+        <form onSubmit={handleSubmit} className="tw-flex tw-flex-col tw-gap-2.5" noValidate>
+          <div className="tw-flex tw-flex-wrap tw-gap-2.5">
+            <input
+              type="email"
+              required
+              placeholder="Enter your email"
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (error) setError('');
+              }}
+              className="tw-h-10 tw-min-w-[200px] tw-flex-1 tw-rounded-xl tw-border tw-border-[var(--c-line)] tw-bg-white tw-px-3.5 tw-text-sm tw-text-ink"
+            />
+            <button
+              type="submit"
+              disabled={submitting}
+              className="tw-inline-flex tw-h-10 tw-items-center tw-justify-center tw-rounded-xl tw-border-0 tw-bg-[var(--c-brand)] tw-px-4 tw-text-sm tw-font-medium tw-text-white disabled:tw-opacity-50"
+            >
+              {submitting ? 'Joining…' : 'Subscribe'}
+            </button>
+          </div>
+          {error && (
+            <p role="alert" className="tw-m-0 tw-text-xs tw-font-medium tw-text-[var(--c-danger)]">
+              {error}
+            </p>
+          )}
         </form>
       )}
     </div>

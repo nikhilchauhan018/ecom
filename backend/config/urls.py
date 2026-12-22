@@ -22,4 +22,8 @@ urlpatterns = [
     path("api/sliders/", include("apps.sliders.public_urls")),
     path("api/admin/faqs/", include("apps.faqs.urls")),
     path("api/faqs/", include("apps.faqs.public_urls")),
+    path("api/admin/newsletters/", include("apps.newsletters.urls")),
+    path("api/newsletters/", include("apps.newsletters.public_urls")),
+    path("api/admin/locations/", include("apps.locations.urls")),
+    path("api/locations/", include("apps.locations.public_urls")),
 ]

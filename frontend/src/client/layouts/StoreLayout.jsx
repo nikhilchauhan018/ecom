@@ -16,6 +16,7 @@ import {
   subscribeMaintenance,
 } from '../../admin/services/api/tools';
 import { StorefrontAppearanceEffects } from '../features/appearance/StorefrontAppearanceEffects';
+import { StorefrontLocationBar } from '../features/locations/StorefrontLocationBar';
 import '../styles/storefront.css';
 
 /**
@@ -119,6 +120,7 @@ export function StoreLayout() {
       )}
 
       <DesktopHeader />
+      <StorefrontLocationBar />
       <main id="main-content" className="tw-flex-1 pb-bottom-bar lg:tw-pb-0" tabIndex={-1}>
         <Outlet />
       </main>

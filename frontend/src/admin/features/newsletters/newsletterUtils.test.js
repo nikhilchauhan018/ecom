@@ -54,7 +54,7 @@ test('summarizeNewsletters aggregates subscriber statuses and campaign rates', (
   assert.equal(summary.avgClickRate, 12.5);
 });
 
-test('subscribersToCsv escapes commas and quotes properly', () => {
+test('subscribersToCsv escapes commas, quotes, and formula prefixes properly', () => {
   const csv = subscribersToCsv([
     {
       email: 'aanya@example.com',
@@ -64,10 +64,19 @@ test('subscribersToCsv escapes commas and quotes properly', () => {
       tags: ['vip', 'linen'],
       subscribedAt: '2026-12-01T10:00:00Z',
     },
+    {
+      email: 'formula@example.com',
+      name: '=HYPERLINK("https://evil.example","Click")',
+      status: 'subscribed',
+      source: 'footer_form',
+      tags: [],
+      subscribedAt: '2026-12-02T10:00:00Z',
+    },
   ]);
   const lines = csv.split('\n');
-  assert.equal(lines.length, 2);
+  assert.equal(lines.length, 3);
   assert.ok(lines[1].includes('"Aanya, ""VIP"" Sharma"'));
+  assert.ok(lines[2].includes(`"'=HYPERLINK(""https://evil.example"",""Click"")"`));
 });
 
 test('subscriber, campaign, and settings validators catch invalid inputs', () => {
