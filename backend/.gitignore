@@ -13,7 +13,7 @@ venv/
 # Django artifacts
 db.sqlite3
 staticfiles/
-media/
+/media/
 
 # Tool caches
 .pytest_cache/

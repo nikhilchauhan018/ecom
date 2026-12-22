@@ -10,7 +10,12 @@ import MediaThumbnail from './MediaThumbnail';
 
 const EMPTY_LIST = [];
 
-export default function MediaPickerModal({
+export default function MediaPickerModal(props) {
+  if (!props.show) return null;
+  return <MediaPickerDialog {...props} />;
+}
+
+function MediaPickerDialog({
   show,
   title = 'Choose from Media Library',
   multiple = false,
