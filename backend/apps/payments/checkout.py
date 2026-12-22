@@ -29,6 +29,11 @@ from apps.ecommerce.sections.orders import (
     create_order,
 )
 from apps.ecommerce.sections.products import Product, ProductVariant
+from apps.locations.models import LocationCountry
+from apps.locations.services import (
+    evaluate_location_serviceability,
+    get_or_create_location_settings,
+)
 from apps.payments.cache import invalidate_payments_cache
 from apps.payments.models import (
     PaymentMethod,
@@ -540,6 +545,45 @@ def initiate_storefront_checkout(*, data: dict, request_origin: str = "") -> dic
 
     delivery_estimate = str(data.get("deliveryEstimate") or "3-5 business days").strip()[:80]
     payment_reference = str(data.get("paymentReference") or "").strip()[:120]
+
+    # Server-side delivery serviceability & city COD rule enforcement
+    if LocationCountry.objects.exists():
+        loc_settings = get_or_create_location_settings()
+        if loc_settings.enforce_serviceability:
+            verdict = evaluate_location_serviceability(
+                {
+                    "country": str(shipping_address.get("country") or "").strip(),
+                    "state": str(shipping_address.get("state") or "").strip(),
+                    "city": str(shipping_address.get("city") or "").strip(),
+                    "postalCode": str(
+                        shipping_address.get("postalCode")
+                        or shipping_address.get("postal_code")
+                        or shipping_address.get("zip")
+                        or ""
+                    ).strip(),
+                }
+            )
+            if not verdict.get("serviceable") and loc_settings.block_checkout_outside_area:
+                raise PaymentsServiceError(
+                    verdict.get("comingSoonTitle")
+                    or "We currently do not deliver to this location yet.",
+                    status_code=422,
+                    code="location_unavailable",
+                )
+            if (
+                verdict.get("serviceable")
+                and method.code == "cod"
+                and loc_settings.enforce_city_cod_rule
+                and not verdict.get("codAvailable")
+            ):
+                raise PaymentsServiceError(
+                    "Cash on Delivery is not available in this city. "
+                    "Please select a prepaid payment method.",
+                    status_code=422,
+                    code="cod_unavailable",
+                )
+            if verdict.get("serviceable") and verdict.get("deliveryDays"):
+                delivery_estimate = str(verdict["deliveryDays"]).strip()[:80]
 
     with transaction.atomic():
         created = create_order(

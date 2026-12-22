@@ -1,5 +1,6 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import {
+  fetchPublicLocationConfig,
   getLocationsSnapshot,
   subscribeLocations,
 } from '../../admin/services/api/locations';
@@ -17,8 +18,12 @@ function readCustomerLocation() {
     if (!parsed || typeof parsed !== 'object') return null;
     return {
       country: String(parsed.country || ''),
+      countryName: String(parsed.countryName || ''),
+      state: String(parsed.state || ''),
       city: String(parsed.city || ''),
       postalCode: String(parsed.postalCode || ''),
+      displayName: String(parsed.displayName || ''),
+      source: String(parsed.source || 'manual'),
     };
   } catch {
     return null;
@@ -40,8 +45,12 @@ export function setCustomerDeliveryLocation(next) {
   customerLocSnapshot = next
     ? {
         country: String(next.country || ''),
+        countryName: String(next.countryName || ''),
+        state: String(next.state || ''),
         city: String(next.city || ''),
         postalCode: String(next.postalCode || ''),
+        displayName: String(next.displayName || ''),
+        source: String(next.source || 'manual'),
       }
     : null;
 
@@ -60,11 +69,19 @@ export function setCustomerDeliveryLocation(next) {
 }
 
 export function useLocationConfig() {
-  return useSyncExternalStore(
+  const config = useSyncExternalStore(
     subscribeLocations,
     getLocationsSnapshot,
     getLocationsSnapshot,
   );
+
+  useEffect(() => {
+    fetchPublicLocationConfig().catch(() => {
+      // Keep storefront usable even if backend is temporarily unreachable
+    });
+  }, []);
+
+  return config;
 }
 
 export function useCustomerDeliveryLocation() {
@@ -75,12 +92,16 @@ export function useCustomerDeliveryLocation() {
     () => null,
   );
 
-  const verdict = savedLocation
-    ? checkLocationServiceability(config, savedLocation)
-    : null;
+  const hasConfiguredLocations = (config.countries || []).length > 0;
+  const verdict =
+    savedLocation && config.loaded && hasConfiguredLocations
+      ? checkLocationServiceability(config, savedLocation)
+      : null;
 
   return {
     config,
+    configLoaded: Boolean(config.loaded),
+    hasConfiguredLocations,
     savedLocation,
     verdict,
     setLocation: setCustomerDeliveryLocation,

@@ -24,3 +24,6 @@ CACHES = {
 PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.PBKDF2PasswordHasher",
 ]
+
+# Keep automated test databases clean; India seed logic is tested explicitly
+SKIP_LOCATION_SEED_MIGRATION = True

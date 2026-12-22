@@ -30,6 +30,16 @@ const CTA_URL_PRESETS = [
   { label: 'Sale Collection', url: '/shop?discount=true' },
 ];
 
+function toDatetimeLocalValue(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return '';
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(text)) return text;
+  const dt = new Date(text);
+  if (Number.isNaN(dt.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+}
+
 function CampaignEditorForm({ initialCampaign, subscribers, newsletterSettings }) {
   const navigate = useNavigate();
   const isEditing = Boolean(initialCampaign?.id);
@@ -43,7 +53,9 @@ function CampaignEditorForm({ initialCampaign, subscribers, newsletterSettings }
   const [ctaUrl, setCtaUrl] = useState(initialCampaign?.ctaUrl ?? '/shop');
   const [couponCode, setCouponCode] = useState(initialCampaign?.couponCode ?? '');
   const [status, setStatus] = useState(initialCampaign?.status ?? 'draft');
-  const [scheduledAt, setScheduledAt] = useState(initialCampaign?.scheduledAt ?? '');
+  const [scheduledAt, setScheduledAt] = useState(
+    toDatetimeLocalValue(initialCampaign?.scheduledAt),
+  );
 
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);

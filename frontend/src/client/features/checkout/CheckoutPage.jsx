@@ -183,9 +183,11 @@ export function CheckoutPage() {
   );
 
   const locationConfig = useLocationConfig();
+  const hasConfiguredLocations =
+    Boolean(locationConfig.loaded) && (locationConfig.countries || []).length > 0;
   const deliveryVerdict = useMemo(
     () =>
-      selectedAddress
+      selectedAddress && hasConfiguredLocations
         ? checkLocationServiceability(locationConfig, {
             country: selectedAddress.country,
             state: selectedAddress.state,
@@ -193,7 +195,7 @@ export function CheckoutPage() {
             postalCode: selectedAddress.postalCode,
           })
         : null,
-    [locationConfig, selectedAddress],
+    [locationConfig, hasConfiguredLocations, selectedAddress],
   );
   const checkoutBlocked = Boolean(
     deliveryVerdict &&

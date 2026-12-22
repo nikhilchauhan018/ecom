@@ -55,6 +55,8 @@ INSTALLED_APPS = [
     "apps.contact",
     "apps.sliders",
     "apps.faqs",
+    "apps.newsletters",
+    "apps.locations",
 ]
 
 MIDDLEWARE = [
